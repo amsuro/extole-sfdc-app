@@ -1,5 +1,7 @@
 @IsTest
 private class ExtolePersonCardControllerTest {
+    private static final String REFERRERS_URL = '/relationships?my_roles=FRIEND&include_duplicate_identities=true&limit=100&offset=0';
+
     @IsTest
     static void testBlankEmailReturnsEmptyCard() {
         Test.startTest();
@@ -12,7 +14,7 @@ private class ExtolePersonCardControllerTest {
         System.assertEquals(false, result.hasAnyData);
         System.assertEquals(0, result.shareLinks.size());
         System.assertEquals(0, result.friends.size());
-        System.assertEquals(null, result.referredBy);
+        System.assertEquals(0, result.referrers.size());
     }
 
     @IsTest
@@ -93,10 +95,14 @@ private class ExtolePersonCardControllerTest {
                 '[{"code":"ABC123","link":"https://refer.example.com/abc123","label":"Refer-a-Friend"}]'
             )
             .addPattern(
-                '/v5/persons/p_advocate/relationships?limit=100&offset=0',
+                '/v5/persons/p_advocate' + advocatesPageUrl(0),
                 200,
-                '[{"my_role":"ADVOCATE","other_person_id":"p_friend","program":"referral-program"},' +
-                '{"my_role":"FRIEND","other_person_id":"p_referrer","program":"referral-program"}]'
+                '[{"my_role":"ADVOCATE","other_person_id":"p_friend","program":"referral-program"}]'
+            )
+            .addPattern(
+                REFERRERS_URL,
+                200,
+                '[{"my_role":"FRIEND","other_person_id":"p_referrer","program":"referral-program"}]'
             )
             .addPattern(
                 '/v5/persons/p_advocate/rewards?limit=100&offset=0',
@@ -153,9 +159,9 @@ private class ExtolePersonCardControllerTest {
         System.assertEquals('friend_signup', friend.steps[0].name);
         System.assertEquals('2026-01-02', friend.steps[0].dateCompleted);
 
-        System.assertNotEquals(null, result.referredBy);
-        System.assertEquals('p_referrer', result.referredBy.personId);
-        System.assertEquals('referrer@example.com', result.referredBy.email);
+        System.assertEquals(1, result.totalReferrers);
+        System.assertEquals('p_referrer', result.referrers[0].personId);
+        System.assertEquals('referrer@example.com', result.referrers[0].email);
     }
 
     @IsTest
@@ -259,12 +265,17 @@ private class ExtolePersonCardControllerTest {
         return '/' + resource + '?limit=100&offset=' + (page * 100);
     }
 
+    private static String advocatesPageUrl(Integer page) {
+        return '/relationships?my_roles=ADVOCATE&limit=100&offset=' +
+            (page * 100);
+    }
+
     // Relationships served a hundred to a page.
     private static ExtoleConfigurableMock manyFriendsMock(Integer count) {
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock();
         for (Integer page = 0; page * 100 < count; page++) {
             mock.addPattern(
-                pageUrl('relationships', page),
+                advocatesPageUrl(page),
                 200,
                 advocateRels(page * 100, Math.min(100, count - page * 100))
             );
@@ -307,6 +318,245 @@ private class ExtolePersonCardControllerTest {
         return body + ']';
     }
 
+    private static String referrerRel(
+        String otherId,
+        String program,
+        String identity
+    ) {
+        return '{"my_role":"FRIEND","other_person_id":"' +
+            otherId +
+            '","program":"' +
+            program +
+            '","other_person":{"id":"' +
+            otherId +
+            '","identity_key":{"name":"email"}' +
+            (identity == null
+                ? ''
+                : ',"identity_key_value":"' + identity + '"') +
+            '}}';
+    }
+
+    private static String referrerRels(Integer count, String program) {
+        String body = '[';
+        for (Integer i = 0; i < count; i++) {
+            body +=
+                (i > 0 ? ',' : '') +
+                referrerRel('p_r' + i, program, 'r' + i + '@example.com');
+        }
+        return body + ']';
+    }
+
+    private static ExtoleConfigurableMock referrersMock(
+        String friendRelationships,
+        String referrerRelationships
+    ) {
+        return new ExtoleConfigurableMock()
+            .addPattern(
+                '/v5/persons/p_advocate' + advocatesPageUrl(0),
+                200,
+                friendRelationships
+            )
+            .addPattern(REFERRERS_URL, 200, referrerRelationships)
+            .addPattern(
+                '/data',
+                200,
+                '{"email":{"name":"email","value":"looked@example.com","scope":"PUBLIC"},' +
+                    '"first_name":{"name":"first_name","value":"Looked","scope":"PUBLIC"},' +
+                    '"last_name":{"name":"last_name","value":"Up","scope":"PUBLIC"}}'
+            )
+            .addPattern('/steps', 200, '[]')
+            .addPattern(
+                '/v5/persons?identity_key_value=',
+                200,
+                '[{"id":"p_advocate"}]'
+            )
+            .addPattern('/v5/persons/p_r', 200, '{"id":"p_r"}')
+            .withDefault(200, '[]');
+    }
+
+    private class RecordingMock implements HttpCalloutMock {
+        ExtoleConfigurableMock answers;
+        List<String> endpoints = new List<String>();
+        RecordingMock(ExtoleConfigurableMock mock) {
+            answers = mock;
+        }
+        public HttpResponse respond(HttpRequest req) {
+            endpoints.add(req.getEndpoint());
+            return answers.respond(req);
+        }
+    }
+
+    @IsTest
+    static void testReferrersAreReadWithDuplicateIdentitiesAndKeyedOnIdentity() {
+        // p_r0 referred this person in two programs. p_r0b is a duplicate
+        // person with p_r0's identity, in the first program. The two people
+        // with no identity are two referrers.
+        Test.setMock(
+            HttpCalloutMock.class,
+            referrersMock(
+                '[]',
+                '[' +
+                    referrerRel('p_r0', 'prog-a', 'r0@example.com') +
+                    ',' +
+                    referrerRel('p_r1', 'prog-b', 'r1@example.com') +
+                    ',' +
+                    referrerRel('p_r0', 'prog-b', 'r0@example.com') +
+                    ',' +
+                    referrerRel('p_r0b', 'prog-a', 'r0@example.com') +
+                    ',' +
+                    referrerRel('p_n1', 'prog-a', null) +
+                    ',' +
+                    referrerRel('p_n2', 'prog-a', null) +
+                    ']'
+            )
+        );
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        System.assertEquals(true, result.hasAnyData);
+        System.assertEquals(5, result.totalReferrers);
+        List<String> seen = new List<String>();
+        for (ExtolePersonCard.ReferredBy ref : result.referrerRefs) {
+            seen.add(ref.personId + '|' + ref.program);
+        }
+        System.assertEquals(
+            new List<String>{
+                'p_r0|prog-a',
+                'p_r1|prog-b',
+                'p_r0|prog-b',
+                'p_n1|prog-a',
+                'p_n2|prog-a'
+            },
+            seen
+        );
+    }
+
+    @IsTest
+    static void testOnlyTheFirstReferrersAreLookedUpAndWithoutSteps() {
+        RecordingMock mock = new RecordingMock(
+            referrersMock('[]', referrerRels(7, 'prog-a'))
+        );
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        System.assertEquals(7, result.totalReferrers);
+        System.assertEquals(7, result.referrerRefs.size());
+        System.assertEquals(5, result.referrers.size());
+        System.assertEquals('Looked Up', result.referrers[4].displayName);
+        System.assertEquals('p_r4', result.referrers[4].personId);
+        for (String endpoint : mock.endpoints) {
+            System.assert(
+                !endpoint.contains('/p_r5') && !endpoint.contains('/p_r6'),
+                'looked up a referrer past the first five: ' + endpoint
+            );
+            System.assert(
+                !(endpoint.contains('/p_r') && endpoint.contains('/steps')),
+                'read a referrer\'s steps: ' + endpoint
+            );
+        }
+    }
+
+    @IsTest
+    static void testReferrersPastTheFirstPageAreCounted() {
+        ExtoleConfigurableMock mock = referrersMock(
+            '[]',
+            referrerRels(100, 'prog-a')
+        );
+        mock.addPattern(
+            '&limit=100&offset=100',
+            200,
+            '[' + referrerRel('p_r100', 'prog-a', 'r100@example.com') + ']'
+        );
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        System.assertEquals(101, result.totalReferrers);
+    }
+
+    @IsTest
+    static void testAFriendWhoIsAlsoAReferrerShowsInBoth() {
+        // p_r0 is this person's friend in one program and referrer in another.
+        Test.setMock(
+            HttpCalloutMock.class,
+            referrersMock(
+                '[{"my_role":"ADVOCATE","other_person_id":"p_r0","program":"prog-a"}]',
+                '[' + referrerRel('p_r0', 'prog-b', 'r0@example.com') + ']'
+            )
+        );
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        System.assertEquals(1, result.friends.size());
+        System.assertEquals(1, result.referrers.size());
+        System.assertEquals('Looked Up', result.referrers[0].displayName);
+        System.assertEquals('Looked Up', result.friends[0].displayName);
+    }
+
+    @IsTest
+    static void testReferrerDetailsNameLinkAndSkipSteps() {
+        Contact linked = new Contact(
+            LastName = 'Linked',
+            Email = 'looked@example.com'
+        );
+        insert linked;
+        RecordingMock mock = new RecordingMock(referrersMock('[]', '[]'));
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        List<ExtolePersonCard.ReferredBy> out = ExtolePersonCardController.getReferrerDetails(
+            new List<String>{ 'p_r5', 'p_r6', 'p_r5' }
+        );
+        Test.stopTest();
+
+        System.assertEquals(2, out.size());
+        System.assertEquals('p_r5', out[0].personId);
+        System.assertEquals('Looked Up', out[0].displayName);
+        System.assertEquals(linked.Id, out[0].sfdcRecordId);
+        System.assertEquals('Contact', out[0].sfdcObjectType);
+        for (String endpoint : mock.endpoints) {
+            System.assert(
+                !endpoint.contains('/steps'),
+                'read steps: ' + endpoint
+            );
+        }
+    }
+
+    @IsTest
+    static void testReferrerDetailsKeepsAReferrerWhoseLookupFails() {
+        Test.setMock(
+            HttpCalloutMock.class,
+            new ExtoleConfigurableMock().withDefault(500, '{}')
+        );
+
+        Test.startTest();
+        List<ExtolePersonCard.ReferredBy> out = ExtolePersonCardController.getReferrerDetails(
+            new List<String>{ 'p_r5' }
+        );
+        Test.stopTest();
+
+        System.assertEquals(1, out.size());
+        System.assertEquals('p_r5', out[0].personId);
+        System.assertEquals(null, out[0].displayName);
+    }
+
     @IsTest
     static void testEveryFriendIsKnownButOnlyTheFirstBatchIsLookedUp() {
         Test.setMock(HttpCalloutMock.class, manyFriendsMock(60));
@@ -343,8 +593,8 @@ private class ExtolePersonCardControllerTest {
         // The API drops deleted persons after paging, so page one can come
         // back with 90 of 100 and page two still has friends.
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock()
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 90))
-            .addPattern(pageUrl('relationships', 1), 200, advocateRels(90, 30));
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 90))
+            .addPattern(advocatesPageUrl(1), 200, advocateRels(90, 30));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
@@ -373,8 +623,8 @@ private class ExtolePersonCardControllerTest {
     @IsTest
     static void testAFailedReadIsFlaggedTruncatedAndLeavesTheStatusUnknown() {
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock()
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 100))
-            .addPattern(pageUrl('relationships', 1), 500, '{"error":"boom"}')
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 100))
+            .addPattern(advocatesPageUrl(1), 500, '{"error":"boom"}')
             .addPattern('/rewards', 500, '{"error":"boom"}');
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
@@ -666,7 +916,7 @@ private class ExtolePersonCardControllerTest {
                 '{"email":{"name":"email","value":"friend@example.com","scope":"PUBLIC"}}'
             )
             .addPattern('/steps', 200, '[]')
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 1))
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 1))
             .addPattern(
                 '/v5/persons?identity_key_value=',
                 200,
@@ -792,11 +1042,7 @@ private class ExtolePersonCardControllerTest {
         Test.startTest();
         ExtolePersonCard.FriendRef ref = refFor(
             withPersonLookups(
-                capped.addPattern(
-                    pageUrl('relationships', 0),
-                    200,
-                    advocateRels(0, 1)
-                )
+                capped.addPattern(advocatesPageUrl(0), 200, advocateRels(0, 1))
             )
         );
         Test.stopTest();
@@ -833,7 +1079,7 @@ private class ExtolePersonCardControllerTest {
         for (Integer page = 1; page < 10; page++) {
             mock.addPattern(pageUrl('rewards', page), 200, filler(100));
         }
-        mock.addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 2));
+        mock.addPattern(advocatesPageUrl(0), 200, advocateRels(0, 2));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
@@ -863,7 +1109,7 @@ private class ExtolePersonCardControllerTest {
                     ) +
                     ']'
             )
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 2));
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 2));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
