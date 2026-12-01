@@ -43,7 +43,7 @@ public with sharing class ExtolePersonCardController {
                 config,
                 client,
                 personPath + '/relationships',
-                '',
+                'my_roles=ADVOCATE',
                 MAX_PAGES
             );
             Pages referrerPages = fetchPages(

@@ -95,7 +95,7 @@ private class ExtolePersonCardControllerTest {
                 '[{"code":"ABC123","link":"https://refer.example.com/abc123","label":"Refer-a-Friend"}]'
             )
             .addPattern(
-                '/v5/persons/p_advocate/relationships?limit=100&offset=0',
+                '/v5/persons/p_advocate' + advocatesPageUrl(0),
                 200,
                 '[{"my_role":"ADVOCATE","other_person_id":"p_friend","program":"referral-program"}]'
             )
@@ -265,12 +265,17 @@ private class ExtolePersonCardControllerTest {
         return '/' + resource + '?limit=100&offset=' + (page * 100);
     }
 
+    private static String advocatesPageUrl(Integer page) {
+        return '/relationships?my_roles=ADVOCATE&limit=100&offset=' +
+            (page * 100);
+    }
+
     // Relationships served a hundred to a page.
     private static ExtoleConfigurableMock manyFriendsMock(Integer count) {
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock();
         for (Integer page = 0; page * 100 < count; page++) {
             mock.addPattern(
-                pageUrl('relationships', page),
+                advocatesPageUrl(page),
                 200,
                 advocateRels(page * 100, Math.min(100, count - page * 100))
             );
@@ -347,7 +352,7 @@ private class ExtolePersonCardControllerTest {
     ) {
         return new ExtoleConfigurableMock()
             .addPattern(
-                '/v5/persons/p_advocate/relationships?limit=100&offset=0',
+                '/v5/persons/p_advocate' + advocatesPageUrl(0),
                 200,
                 friendRelationships
             )
@@ -588,8 +593,8 @@ private class ExtolePersonCardControllerTest {
         // The API drops deleted persons after paging, so page one can come
         // back with 90 of 100 and page two still has friends.
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock()
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 90))
-            .addPattern(pageUrl('relationships', 1), 200, advocateRels(90, 30));
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 90))
+            .addPattern(advocatesPageUrl(1), 200, advocateRels(90, 30));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
@@ -618,8 +623,8 @@ private class ExtolePersonCardControllerTest {
     @IsTest
     static void testAFailedReadIsFlaggedTruncatedAndLeavesTheStatusUnknown() {
         ExtoleConfigurableMock mock = new ExtoleConfigurableMock()
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 100))
-            .addPattern(pageUrl('relationships', 1), 500, '{"error":"boom"}')
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 100))
+            .addPattern(advocatesPageUrl(1), 500, '{"error":"boom"}')
             .addPattern('/rewards', 500, '{"error":"boom"}');
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
@@ -911,7 +916,7 @@ private class ExtolePersonCardControllerTest {
                 '{"email":{"name":"email","value":"friend@example.com","scope":"PUBLIC"}}'
             )
             .addPattern('/steps', 200, '[]')
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 1))
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 1))
             .addPattern(
                 '/v5/persons?identity_key_value=',
                 200,
@@ -1037,11 +1042,7 @@ private class ExtolePersonCardControllerTest {
         Test.startTest();
         ExtolePersonCard.FriendRef ref = refFor(
             withPersonLookups(
-                capped.addPattern(
-                    pageUrl('relationships', 0),
-                    200,
-                    advocateRels(0, 1)
-                )
+                capped.addPattern(advocatesPageUrl(0), 200, advocateRels(0, 1))
             )
         );
         Test.stopTest();
@@ -1078,7 +1079,7 @@ private class ExtolePersonCardControllerTest {
         for (Integer page = 1; page < 10; page++) {
             mock.addPattern(pageUrl('rewards', page), 200, filler(100));
         }
-        mock.addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 2));
+        mock.addPattern(advocatesPageUrl(0), 200, advocateRels(0, 2));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
@@ -1108,7 +1109,7 @@ private class ExtolePersonCardControllerTest {
                     ) +
                     ']'
             )
-            .addPattern(pageUrl('relationships', 0), 200, advocateRels(0, 2));
+            .addPattern(advocatesPageUrl(0), 200, advocateRels(0, 2));
         Test.setMock(HttpCalloutMock.class, withPersonLookups(mock));
 
         Test.startTest();
