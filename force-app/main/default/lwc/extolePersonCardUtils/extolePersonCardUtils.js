@@ -197,7 +197,7 @@ export function groupReferrers(referrers) {
 // The program is the key: the server returns each program once.
 export function decorateOffers(programs) {
     return (programs || []).map((p) => {
-        const reward = describeReward(p);
+        const reward = describeReward(p, p.amountLabel);
         const milestones = decorateMilestones(p.steps);
         return {
             key: p.program,

@@ -115,6 +115,8 @@ public with sharing class ExtolePersonCard {
         @AuraEnabled
         public String status;
         @AuraEnabled
+        public String amountLabel;
+        @AuraEnabled
         public List<JourneyStep> steps = new List<JourneyStep>();
     }
 
