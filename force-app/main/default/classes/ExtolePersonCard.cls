@@ -116,6 +116,9 @@ public with sharing class ExtolePersonCard {
         public Reward reward;
         @AuraEnabled
         public String status;
+        // What the program pays when this person has no reward of their own yet.
+        @AuraEnabled
+        public String amountLabel;
         @AuraEnabled
         public List<JourneyStep> steps = new List<JourneyStep>();
     }

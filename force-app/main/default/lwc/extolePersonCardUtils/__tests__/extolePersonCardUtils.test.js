@@ -403,6 +403,34 @@ describe('decorateOffers', () => {
         expect(offers.map((o) => o.hasMilestones)).toEqual([true, true]);
     });
 
+    it('shows what a pending or declined offer pays, and no amount when status is unknown', () => {
+        const offers = decorateOffers([
+            { program: 'a', status: 'pending', amountLabel: '$5', steps: [] },
+            { program: 'b', status: 'declined', amountLabel: '$5', steps: [] },
+            { program: 'c', status: null, amountLabel: '$5', steps: [] },
+            { program: 'd', status: 'pending', steps: [] }
+        ]);
+        expect(offers.map((o) => o.rewardText)).toEqual([
+            '$5 pending',
+            '$5 declined',
+            '',
+            ''
+        ]);
+    });
+
+    it('shows the reward given, not the program amount, once rewarded', () => {
+        const [offer] = decorateOffers([
+            {
+                program: 'a',
+                status: 'rewarded',
+                amountLabel: '$5',
+                reward: { state: 'EARNED', amountLabel: '$10' },
+                steps: []
+            }
+        ]);
+        expect(offer.rewardText).toBe('$10 earned');
+    });
+
     it('keeps programs apart and returns nothing for no offers', () => {
         const offers = decorateOffers([
             { program: 'a', status: 'pending', steps: [] },

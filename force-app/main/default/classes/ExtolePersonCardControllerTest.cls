@@ -1521,6 +1521,88 @@ private class ExtolePersonCardControllerTest {
         );
     }
 
+    private static ExtoleConfigurableMock ownAmountsMock(
+        String rewards,
+        String components
+    ) {
+        return offersMock(
+                rewards,
+                '[]',
+                '[' +
+                    ownStep(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-18T14:51:18.701-08:00'
+                    ) +
+                    ']'
+            )
+            .addPattern(
+                '/v6/reward-suppliers/built',
+                200,
+                '[{"id":"s1","face_value":5,"face_value_type":"USD"},' +
+                '{"id":"s2","face_value":10,"face_value_type":"USD"}]'
+            )
+            .addPattern('/v2/campaigns/c_own/components', 200, components);
+    }
+
+    @IsTest
+    static void testAPendingOfferShowsWhatTheParticipantRolePays() {
+        // The advocate role pays $10; only the participant's $5 is the
+        // person's own.
+        ExtolePersonCard.OffersData result = offersFor(
+            ownAmountsMock(
+                '[]',
+                '[' +
+                    role('rp', 'participant') +
+                    ',' +
+                    role('ra', 'advocate') +
+                    ',' +
+                    reward('own_reward', 'rp', 's1') +
+                    ',' +
+                    reward('friend_reward', 'ra', 's2') +
+                    ']'
+            )
+        );
+
+        System.assertEquals('pending', result.programs[0].status);
+        System.assertEquals('$5', result.programs[0].amountLabel);
+    }
+
+    @IsTest
+    static void testNoSingleParticipantRewardMeansNoAmount() {
+        ExtolePersonCard.OffersData result = offersFor(
+            ownAmountsMock(
+                '[]',
+                '[' +
+                    role('rp', 'participant') +
+                    ',' +
+                    reward('r1', 'rp', 's1') +
+                    ',' +
+                    reward('r2', 'rp', 's2') +
+                    ']'
+            )
+        );
+
+        System.assertEquals(null, result.programs[0].amountLabel);
+    }
+
+    @IsTest
+    static void testARewardedOfferNeedsNoProgramAmount() {
+        ExtolePersonCard.OffersData result = offersFor(
+            ownAmountsMock(
+                '[' + ownReward('own-offer', 'FULFILLED') + ']',
+                '[' +
+                    role('rp', 'participant') +
+                    ',' +
+                    reward('r1', 'rp', 's1') +
+                    ']'
+            )
+        );
+
+        System.assertEquals('rewarded', result.programs[0].status);
+        System.assertEquals(null, result.programs[0].amountLabel);
+    }
+
     @IsTest
     static void testADeclineOfThePersonShowsEvenWithoutAStep() {
         ExtolePersonCard.OffersData result = offersFor(

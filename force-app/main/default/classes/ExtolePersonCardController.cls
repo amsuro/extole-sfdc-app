@@ -5,6 +5,8 @@ public with sharing class ExtolePersonCardController {
     private static final Integer CALLOUTS_PER_FRIEND = 3;
     private static final String PROFILE_URL_BASE = 'https://my.extole.com/profiles/view/';
     private static final String TOKENS_PATH = '/v4/tokens';
+    private static final String ADVOCATE_ROLE = 'advocate';
+    private static final String PARTICIPANT_ROLE = 'participant';
     private static final Integer PAGE_SIZE = 100;
     private static final Integer MAX_PAGES = 10;
     private static final Set<String> DECLINED_STATES = new Set<String>{
@@ -158,10 +160,11 @@ public with sharing class ExtolePersonCardController {
                 client,
                 allPrograms
             );
-            result.advocateAmounts = fetchAdvocateAmounts(
+            result.advocateAmounts = fetchRoleAmounts(
                 config,
                 client,
-                campaignByProgram
+                campaignByProgram,
+                ADVOCATE_ROLE
             );
             Map<String, List<ExtolePersonCard.JourneyStep>> templateByProgram = fetchProgramTemplates(
                 config,
@@ -341,6 +344,22 @@ public with sharing class ExtolePersonCardController {
                 client,
                 new Set<String>(programs)
             );
+            // A reward not yet given has no amount of its own to show, so read
+            // the one the program's participant role pays.
+            Map<String, String> unrewarded = new Map<String, String>();
+            for (String program : programs) {
+                if (
+                    !rewardByProgram.containsKey(program) &&
+                    campaignByProgram.containsKey(program)
+                )
+                    unrewarded.put(program, campaignByProgram.get(program));
+            }
+            Map<String, String> amountByProgram = fetchRoleAmounts(
+                config,
+                client,
+                unrewarded,
+                PARTICIPANT_ROLE
+            );
             for (String program : programs) {
                 ExtolePersonCard.OwnProgram op = new ExtolePersonCard.OwnProgram();
                 op.program = program;
@@ -350,6 +369,7 @@ public with sharing class ExtolePersonCardController {
                     declinedPrograms.contains(program),
                     statusKnown
                 );
+                op.amountLabel = amountByProgram.get(program);
                 op.steps = completedByProgram.get(program);
                 if (Limits.getCallouts() + 2 <= Limits.getLimitCallouts()) {
                     List<ExtolePersonCard.JourneyStep> template = fetchProgramTemplates(
@@ -1308,10 +1328,11 @@ public with sharing class ExtolePersonCardController {
         }
     }
 
-    private static Map<String, String> fetchAdvocateAmounts(
+    private static Map<String, String> fetchRoleAmounts(
         ExtoleConfig config,
         ExtoleClient client,
-        Map<String, String> campaignByProgram
+        Map<String, String> campaignByProgram,
+        String roleName
     ) {
         Map<String, String> out = new Map<String, String>();
         if (
@@ -1328,10 +1349,11 @@ public with sharing class ExtolePersonCardController {
         for (String program : campaignByProgram.keySet()) {
             if (Limits.getCallouts() >= Limits.getLimitCallouts())
                 break;
-            String amount = fetchAdvocateAmount(
+            String amount = fetchRoleAmount(
                 config,
                 client,
                 campaignByProgram.get(program),
+                roleName,
                 supplierAmounts
             );
             if (amount != null)
@@ -1383,13 +1405,14 @@ public with sharing class ExtolePersonCardController {
         return out;
     }
 
-    // The advocate's reward is the reward component installed under the
-    // campaign's advocate role. With more than one reward there, no single
-    // amount fits every friend, so there is none.
-    private static String fetchAdvocateAmount(
+    // A role's reward is the reward component installed under that role: the
+    // advocate's for a friend's reward, the participant's for a person's own.
+    // With more than one reward there, no single amount fits, so there is none.
+    private static String fetchRoleAmount(
         ExtoleConfig config,
         ExtoleClient client,
         String campaignId,
+        String roleName,
         Map<String, String> supplierAmounts
     ) {
         HttpResponse res = client.send(
@@ -1413,7 +1436,7 @@ public with sharing class ExtolePersonCardController {
             Map<String, Object> comp = (Map<String, Object>) o;
             if (
                 hasType(comp, 'role-v10.0') &&
-                'advocate'.equals(getString(comp, 'name'))
+                roleName.equals(getString(comp, 'name'))
             )
                 advocateRoleIds.add(getString(comp, 'id'));
         }
