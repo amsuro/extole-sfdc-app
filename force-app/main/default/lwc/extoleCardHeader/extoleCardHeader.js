@@ -6,6 +6,7 @@ import EXTOLE_MARK from '@salesforce/resourceUrl/extole_mark';
 // when there is one.
 export default class ExtoleCardHeader extends LightningElement {
     @api label;
+    @api helpText;
     @api profileUrl;
     @api personName;
 

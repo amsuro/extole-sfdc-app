@@ -6,6 +6,15 @@ const PALETTE = [
     { primary: '#E94560', fill: 'rgba(233, 69, 96, 0.10)' }
 ];
 
+// Hover text for the help icons. Each says what the card shows and what the
+// step colours mean.
+const STEP_COLORS_HELP =
+    "Green steps counted, red failed Extole's checks, hollow haven't happened yet.";
+
+export const FRIENDS_HELP_TEXT = `People this person referred. ${STEP_COLORS_HELP}`;
+
+export const OFFERS_HELP_TEXT = `Programs this person is in themselves, not through a referral, and how far they got. ${STEP_COLORS_HELP}`;
+
 function hashProgram(name) {
     if (!name) return 0;
     let h = 0;

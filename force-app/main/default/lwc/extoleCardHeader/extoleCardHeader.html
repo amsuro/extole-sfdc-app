@@ -2,6 +2,12 @@
     <div class="header">
         <img class="mark" src={markUrl} alt="" />
         <span class="label">{label}</span>
+        <template lwc:if={helpText}>
+            <lightning-helptext
+                content={helpText}
+                class="help"
+            ></lightning-helptext>
+        </template>
         <template lwc:if={profileUrl}>
             <a
                 class="profile-link"

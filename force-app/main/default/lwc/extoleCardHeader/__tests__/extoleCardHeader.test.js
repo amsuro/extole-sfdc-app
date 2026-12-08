@@ -69,4 +69,21 @@ describe('c-extole-card-header', () => {
 
         expect(element.shadowRoot.querySelector('a.profile-link')).toBeNull();
     });
+
+    it('shows a help icon with the text it is given, and none without', async () => {
+        const element = createElement('c-extole-card-header', {
+            is: ExtoleCardHeader
+        });
+        element.label = 'Extole Offers';
+        document.body.appendChild(element);
+        expect(
+            element.shadowRoot.querySelector('lightning-helptext')
+        ).toBeNull();
+
+        element.helpText = 'What this card shows';
+        await Promise.resolve();
+        expect(
+            element.shadowRoot.querySelector('lightning-helptext').content
+        ).toBe('What this card shows');
+    });
 });
