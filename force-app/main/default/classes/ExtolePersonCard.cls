@@ -74,11 +74,16 @@ public with sharing class ExtolePersonCard {
         public String sfdcRecordId;
         @AuraEnabled
         public String sfdcObjectType;
+        @AuraEnabled
+        public Map<String, Reward> rewardByProgram;
     }
 
     public class CardData {
         @AuraEnabled
         public String email;
+        // The person's Extole id, for reads about them the popups make later.
+        @AuraEnabled
+        public String personId;
         @AuraEnabled
         public String profileUrl;
         @AuraEnabled

@@ -5,6 +5,9 @@ public with sharing class ExtolePersonCardController {
     private static final Integer CALLOUTS_PER_FRIEND = 3;
     private static final String PROFILE_URL_BASE = 'https://my.extole.com/profiles/view/';
     private static final String TOKENS_PATH = '/v4/tokens';
+    // A referrer's rewards read for one person's card: a few pages cover almost
+    // everyone, and a reward not found there simply isn't shown.
+    private static final Integer MAX_REFERRER_REWARD_PAGES = 3;
     private static final String ADVOCATE_ROLE = 'advocate';
     private static final String PARTICIPANT_ROLE = 'participant';
     private static final Integer PAGE_SIZE = 100;
@@ -44,6 +47,7 @@ public with sharing class ExtolePersonCardController {
             String personId = lookupPersonId(config, client, email);
             if (personId == null)
                 return result;
+            result.personId = personId;
             result.profileUrl = profileUrl(
                 personId,
                 fetchClientId(config, client)
@@ -204,8 +208,15 @@ public with sharing class ExtolePersonCardController {
                     f.steps = profile.steps;
                 }
             }
+            Map<String, Map<String, ExtolePersonCard.Reward>> referrerRewards = fetchReferrerRewards(
+                config,
+                client,
+                referrerIdsToFetch,
+                personId
+            );
             for (ExtolePersonCard.ReferredBy rb : result.referrers) {
                 applyReferrerProfile(rb, referrerProfileById.get(rb.personId));
+                rb.rewardByProgram = referrerRewards.get(rb.personId);
             }
 
             result.hasAnyData =
@@ -565,7 +576,8 @@ public with sharing class ExtolePersonCardController {
 
     @AuraEnabled
     public static List<ExtolePersonCard.ReferredBy> getReferrerDetails(
-        List<String> personIds
+        List<String> personIds,
+        String forPersonId
     ) {
         List<ExtolePersonCard.ReferredBy> out = new List<ExtolePersonCard.ReferredBy>();
         if (personIds == null || personIds.isEmpty())
@@ -588,10 +600,17 @@ public with sharing class ExtolePersonCardController {
                 new Map<String, List<ExtolePersonCard.JourneyStep>>(),
                 false
             );
+            Map<String, Map<String, ExtolePersonCard.Reward>> rewardsByReferrer = fetchReferrerRewards(
+                config,
+                client,
+                toFetch,
+                forPersonId
+            );
             for (String pid : toFetch) {
                 ExtolePersonCard.ReferredBy rb = new ExtolePersonCard.ReferredBy();
                 rb.personId = pid;
                 applyReferrerProfile(rb, profileById.get(pid));
+                rb.rewardByProgram = rewardsByReferrer.get(pid);
                 out.add(rb);
             }
 
@@ -815,6 +834,52 @@ public with sharing class ExtolePersonCardController {
                 declinedPrograms.add(program);
             else if (!out.containsKey(program))
                 out.put(program, buildReward(m, state));
+        }
+        return out;
+    }
+
+    // What each referrer earned for referring this person, by program. A
+    // referrer's reward names the person it was for in other_person_id, and
+    // the list can't be filtered by it, so their rewards are read and matched.
+    private static Map<String, Map<String, ExtolePersonCard.Reward>> fetchReferrerRewards(
+        ExtoleConfig config,
+        ExtoleClient client,
+        List<String> referrerIds,
+        String forPersonId
+    ) {
+        Map<String, Map<String, ExtolePersonCard.Reward>> out = new Map<String, Map<String, ExtolePersonCard.Reward>>();
+        if (String.isBlank(forPersonId))
+            return out;
+        for (String referrerId : referrerIds) {
+            if (Limits.getCallouts() + 2 > Limits.getLimitCallouts())
+                break;
+            Pages pages = fetchPages(
+                config,
+                client,
+                ExtoleConstants.PEOPLE_PATH + '/' + referrerId + '/rewards',
+                '',
+                MAX_REFERRER_REWARD_PAGES
+            );
+            Map<String, ExtolePersonCard.Reward> byProgram = new Map<String, ExtolePersonCard.Reward>();
+            for (Object o : pages.rows) {
+                Map<String, Object> m = (Map<String, Object>) o;
+                String state = getString(m, 'state');
+                Object dataRaw = m.get('data');
+                String program = getString(m, 'program');
+                if (
+                    !REWARDED_STATES.contains(state) ||
+                    String.isBlank(program) ||
+                    byProgram.containsKey(program) ||
+                    !(dataRaw instanceof Map<String, Object>) ||
+                    !forPersonId.equals(
+                        dataString((Map<String, Object>) dataRaw, 'other_person_id')
+                    )
+                )
+                    continue;
+                byProgram.put(program, buildReward(m, state));
+            }
+            if (!byProgram.isEmpty())
+                out.put(referrerId, byProgram);
         }
         return out;
     }

@@ -293,7 +293,8 @@ export default class ExtolePersonCard extends LightningElement {
         await ExtoleReferrersModal.open({
             size: 'large',
             referrerRefs: this.card.referrerRefs || [],
-            loaded: this.referrersLoaded
+            loaded: this.referrersLoaded,
+            forPersonId: this.card.personId
         });
     }
 
@@ -330,7 +331,8 @@ export default class ExtolePersonCard extends LightningElement {
         this.loadError = null;
         try {
             const more = await getReferrerDetails({
-                personIds: next.map((r) => r.personId)
+                personIds: next.map((r) => r.personId),
+                forPersonId: this.card.personId
             });
             if (!more || more.length === 0) {
                 this.loadError = 'Could not load more referrers. Try again.';

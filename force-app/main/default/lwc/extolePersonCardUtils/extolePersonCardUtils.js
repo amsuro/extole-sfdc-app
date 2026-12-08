@@ -192,9 +192,19 @@ export function groupReferrers(referrers) {
     for (const r of referrers || []) {
         const program = r.program || 'unknown';
         if (!byProgram.has(program)) byProgram.set(program, []);
+        const displayName = r.displayName || r.email || 'Anonymous';
+        const reward = r.rewardByProgram && r.rewardByProgram[r.program];
+        const pill = reward
+            ? describeReward({ status: 'rewarded', reward })
+            : null;
         byProgram.get(program).push({
             key: referrerKey(r),
-            displayName: r.displayName || r.email || 'Anonymous',
+            displayName,
+            rewardText: pill ? pill.text : '',
+            rewardClass: pill ? pill.cls : '',
+            rewardTitle: pill
+                ? `${displayName} earned this for the referral`
+                : '',
             sfdcUrl: r.sfdcRecordId
                 ? `/lightning/r/${r.sfdcObjectType}/${r.sfdcRecordId}/view`
                 : null,
