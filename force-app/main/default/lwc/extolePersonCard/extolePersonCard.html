@@ -62,6 +62,21 @@
                                 class="section-chevron"
                             ></lightning-icon>
                             <span class="section-label">{referredByLabel}</span>
+                            <template lwc:if={referrersExpandable}>
+                                <button
+                                    type="button"
+                                    class="expand-btn"
+                                    onclick={handleExpandReferrers}
+                                    title="Expand referrers"
+                                    aria-label="Expand referrers"
+                                >
+                                    <lightning-icon
+                                        icon-name="utility:expand_alt"
+                                        size="xx-small"
+                                        class="expand-icon"
+                                    ></lightning-icon>
+                                </button>
+                            </template>
                         </div>
                         <template lwc:if={referredByExpanded}>
                             <div class="section-body friends-body">

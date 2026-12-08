@@ -8,6 +8,7 @@ import {
     decorateOffers,
     groupByProgram,
     groupReferrers,
+    filterReferrers,
     mergeReferrers,
     detailsArgs,
     attachRewards,
@@ -450,5 +451,35 @@ describe('help text', () => {
         }
         expect(FRIENDS_HELP_TEXT).toContain('People this person referred');
         expect(OFFERS_HELP_TEXT).toContain('not through a referral');
+    });
+});
+
+describe('filterReferrers', () => {
+    const list = [
+        { displayName: 'Ana Lopez', email: 'ana@x.com', program: 'refer-a' },
+        { displayName: 'Bo Chen', email: 'bo@y.com', program: 'vip-club' },
+        { displayName: null, email: 'cy@x.com', program: 'refer-a' }
+    ];
+
+    it('matches name, email and program, ignoring case', () => {
+        expect(filterReferrers(list, 'LOPEZ')).toEqual([list[0]]);
+        expect(filterReferrers(list, 'bo@y')).toEqual([list[1]]);
+        expect(filterReferrers(list, 'vip')).toEqual([list[1]]);
+        expect(filterReferrers(list, 'cy')).toEqual([list[2]]);
+    });
+
+    it('needs every word to match', () => {
+        expect(filterReferrers(list, 'refer-a x.com')).toEqual([
+            list[0],
+            list[2]
+        ]);
+        expect(filterReferrers(list, 'ana vip')).toEqual([]);
+    });
+
+    it('returns everyone for a blank search and nothing for no list', () => {
+        expect(filterReferrers(list, '  ')).toEqual(list);
+        expect(filterReferrers(list, null)).toEqual(list);
+        expect(filterReferrers(null, 'a')).toEqual([]);
+        expect(filterReferrers(null, '')).toEqual([]);
     });
 });
