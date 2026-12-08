@@ -110,6 +110,13 @@
                                                         >{r.displayName}</span
                                                     >
                                                 </template>
+                                                <template lwc:if={r.rewardText}>
+                                                    <span
+                                                        class={r.rewardClass}
+                                                        title={r.rewardTitle}
+                                                        >{r.rewardText}</span
+                                                    >
+                                                </template>
                                             </div>
                                         </template>
                                     </div>

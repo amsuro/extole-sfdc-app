@@ -454,6 +454,42 @@ describe('help text', () => {
     });
 });
 
+describe('groupReferrers rewards', () => {
+    const referrer = (extra) => ({
+        personId: 'p1',
+        program: 'a',
+        displayName: 'Ann',
+        ...extra
+    });
+
+    it('shows what the referrer earned for the referral, in that program', () => {
+        const [g] = groupReferrers([
+            referrer({
+                rewardByProgram: {
+                    a: { state: 'FULFILLED', amountLabel: '$5' },
+                    b: { state: 'EARNED', amountLabel: '$99' }
+                }
+            })
+        ]);
+        const [r] = g.referrers;
+        expect(r.rewardText).toBe('$5 sent');
+        expect(r.rewardClass).toBe('reward-pill reward-pill-earned');
+        expect(r.rewardTitle).toBe('Ann earned this for the referral');
+    });
+
+    it('shows nothing when there is no reward in the row program', () => {
+        const groups = groupReferrers([
+            referrer({}),
+            referrer({
+                personId: 'p2',
+                rewardByProgram: { other: { state: 'EARNED' } }
+            })
+        ]);
+        expect(groups[0].referrers.map((r) => r.rewardText)).toEqual(['', '']);
+        expect(groups[0].referrers[0].rewardTitle).toBe('');
+    });
+});
+
 describe('filterReferrers', () => {
     const list = [
         { displayName: 'Ana Lopez', email: 'ana@x.com', program: 'refer-a' },

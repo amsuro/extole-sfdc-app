@@ -13,6 +13,7 @@ const PAGE_SIZE = 10;
 export default class ExtoleReferrersModal extends LightningModal {
     @api referrerRefs = [];
     @api loaded = [];
+    @api forPersonId;
 
     byKey = {};
     query = '';
@@ -123,7 +124,8 @@ export default class ExtoleReferrersModal extends LightningModal {
                 // under the callout limit.
                 // eslint-disable-next-line no-await-in-loop
                 const got = await getReferrerDetails({
-                    personIds: asked.map((r) => r.personId)
+                    personIds: asked.map((r) => r.personId),
+                    forPersonId: this.forPersonId
                 });
                 if (!got || got.length === 0) {
                     this.error = 'Could not load every referrer.';

@@ -75,11 +75,17 @@ public with sharing class ExtolePersonCard {
         public String sfdcRecordId;
         @AuraEnabled
         public String sfdcObjectType;
+        // What this referrer earned for referring the person, by program.
+        @AuraEnabled
+        public Map<String, Reward> rewardByProgram;
     }
 
     public class CardData {
         @AuraEnabled
         public String email;
+        // The person's Extole id, for reads about them the popups make later.
+        @AuraEnabled
+        public String personId;
         // Opens this person's profile in My Extole. Null when unknown.
         @AuraEnabled
         public String profileUrl;

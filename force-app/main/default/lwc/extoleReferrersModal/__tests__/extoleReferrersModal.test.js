@@ -37,6 +37,7 @@ function mount(referrerRefs, loaded = []) {
     });
     el.referrerRefs = referrerRefs;
     el.loaded = loaded;
+    el.forPersonId = 'p_me';
     document.body.appendChild(el);
     return el;
 }
@@ -78,6 +79,28 @@ describe('extoleReferrersModal', () => {
         expect(getReferrerDetails).toHaveBeenCalledTimes(1);
         expect(getReferrerDetails.mock.calls[0][0].personIds).toHaveLength(10);
         expect(range(el)).toBe('1–10 of 35');
+    });
+
+    it('asks for the rewards earned for this person and shows them', async () => {
+        getReferrerDetails.mockImplementation(({ personIds }) =>
+            Promise.resolve(
+                personIds.map((id) => ({
+                    ...detail(Number(id.slice(1))),
+                    rewardByProgram: {
+                        'refer-a-friend': { state: 'EARNED', amountLabel: '$5' }
+                    }
+                }))
+            )
+        );
+        const el = mount(refs(2));
+        await settle();
+
+        expect(getReferrerDetails.mock.calls[0][0].forPersonId).toBe('p_me');
+        const pills = [...el.shadowRoot.querySelectorAll('.reward-pill')];
+        expect(pills.map((p) => p.textContent)).toEqual([
+            '$5 earned',
+            '$5 earned'
+        ]);
     });
 
     it('does not look up referrers the card already loaded', async () => {

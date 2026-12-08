@@ -79,6 +79,7 @@ private class ExtolePersonCardControllerTest {
                 '{"name":"was_referred","label":"Was Referred","event_date":"2026-01-01"}]'
             )
             .addPattern('/v5/persons/p_referrer/steps', 200, '[]')
+            .addPattern('/v5/persons/p_referrer/rewards', 200, '[]')
             .addPattern(
                 '/v5/persons/p_friend',
                 200,
@@ -350,6 +351,16 @@ private class ExtolePersonCardControllerTest {
         String friendRelationships,
         String referrerRelationships
     ) {
+        return referrersMock(friendRelationships, referrerRelationships, '[]');
+    }
+
+    // referrerRewards answers every rewards read: the referrers' here, since
+    // nothing in these tests reads the advocate's own.
+    private static ExtoleConfigurableMock referrersMock(
+        String friendRelationships,
+        String referrerRelationships,
+        String referrerRewards
+    ) {
         return new ExtoleConfigurableMock()
             .addPattern(
                 '/v5/persons/p_advocate' + advocatesPageUrl(0),
@@ -365,6 +376,7 @@ private class ExtolePersonCardControllerTest {
                     '"last_name":{"name":"last_name","value":"Up","scope":"PUBLIC"}}'
             )
             .addPattern('/steps', 200, '[]')
+            .addPattern('/rewards?', 200, referrerRewards)
             .addPattern(
                 '/v5/persons?identity_key_value=',
                 200,
@@ -522,7 +534,8 @@ private class ExtolePersonCardControllerTest {
 
         Test.startTest();
         List<ExtolePersonCard.ReferredBy> out = ExtolePersonCardController.getReferrerDetails(
-            new List<String>{ 'p_r5', 'p_r6', 'p_r5' }
+            new List<String>{ 'p_r5', 'p_r6', 'p_r5' },
+            'p_advocate'
         );
         Test.stopTest();
 
@@ -539,6 +552,115 @@ private class ExtolePersonCardControllerTest {
         }
     }
 
+    // A reward a referrer earned, as the API returns it: the person it was
+    // for is in data.other_person_id.
+    private static String referrerReward(
+        String forPerson,
+        String program,
+        String state
+    ) {
+        return '{"id":"rw_' +
+            forPerson +
+            '","program":"' +
+            program +
+            '","state":"' +
+            state +
+            '","face_value":5,"face_value_type":"USD",' +
+            '"earned_date":"2026-11-18T08:21:25.891-08:00",' +
+            '"data":{"other_person_id":{"name":"other_person_id","value":"' +
+            forPerson +
+            '"}}}';
+    }
+
+    @IsTest
+    static void testAReferrerRowShowsTheRewardTheReferrerEarnedForThisPerson() {
+        // p_r0 earned $5 for this person in prog-a, and a reward for someone
+        // else, which has to be ignored.
+        Test.setMock(
+            HttpCalloutMock.class,
+            referrersMock(
+                '[]',
+                '[' + referrerRel('p_r0', 'prog-a', 'r0@example.com') + ']',
+                '[' +
+                    referrerReward('p_someone_else', 'prog-a', 'FULFILLED') +
+                    ',' +
+                    referrerReward('p_advocate', 'prog-a', 'FULFILLED') +
+                    ']'
+            )
+        );
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        Map<String, ExtolePersonCard.Reward> rewards = result.referrers[0]
+            .rewardByProgram;
+        System.assertEquals('p_advocate', result.personId);
+        System.assertEquals(1, rewards.size());
+        System.assertEquals('$5', rewards.get('prog-a').amountLabel);
+        System.assertEquals('FULFILLED', rewards.get('prog-a').state);
+    }
+
+    @IsTest
+    static void testAReferrerRewardThatIsNotEarnedOrIsForAnotherProgramIsLeftOut() {
+        Test.setMock(
+            HttpCalloutMock.class,
+            referrersMock(
+                '[]',
+                '[' + referrerRel('p_r0', 'prog-a', 'r0@example.com') + ']',
+                '[' +
+                    referrerReward('p_advocate', 'prog-a', 'FAILED') +
+                    ',' +
+                    referrerReward('p_advocate', 'prog-b', 'FULFILLED') +
+                    ']'
+            )
+        );
+
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+
+        Map<String, ExtolePersonCard.Reward> rewards = result.referrers[0]
+            .rewardByProgram;
+        System.assertEquals(null, rewards.get('prog-a'));
+        System.assertEquals('FULFILLED', rewards.get('prog-b').state);
+    }
+
+    @IsTest
+    static void testReferrerDetailsReadsTheRewardsForThePersonItIsGiven() {
+        Test.setMock(
+            HttpCalloutMock.class,
+            referrersMock(
+                '[]',
+                '[]',
+                '[' + referrerReward('p_advocate', 'prog-a', 'EARNED') + ']'
+            )
+        );
+
+        Test.startTest();
+        List<ExtolePersonCard.ReferredBy> asked = ExtolePersonCardController.getReferrerDetails(
+            new List<String>{ 'p_r5' },
+            'p_advocate'
+        );
+        List<ExtolePersonCard.ReferredBy> other = ExtolePersonCardController.getReferrerDetails(
+            new List<String>{ 'p_r5' },
+            'p_nobody'
+        );
+        List<ExtolePersonCard.ReferredBy> none = ExtolePersonCardController.getReferrerDetails(
+            new List<String>{ 'p_r5' },
+            null
+        );
+        Test.stopTest();
+
+        System.assertEquals('EARNED', asked[0].rewardByProgram.get('prog-a').state);
+        System.assertEquals(null, other[0].rewardByProgram);
+        System.assertEquals(null, none[0].rewardByProgram);
+    }
+
     @IsTest
     static void testReferrerDetailsKeepsAReferrerWhoseLookupFails() {
         Test.setMock(
@@ -548,7 +670,8 @@ private class ExtolePersonCardControllerTest {
 
         Test.startTest();
         List<ExtolePersonCard.ReferredBy> out = ExtolePersonCardController.getReferrerDetails(
-            new List<String>{ 'p_r5' }
+            new List<String>{ 'p_r5' },
+            'p_advocate'
         );
         Test.stopTest();
 
