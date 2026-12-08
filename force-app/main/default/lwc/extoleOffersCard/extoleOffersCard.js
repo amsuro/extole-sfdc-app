@@ -74,6 +74,10 @@ export default class ExtoleOffersCard extends LightningElement {
         return !this.isLoading && this.data && this.data.hasAnyData;
     }
 
+    get profileUrl() {
+        return this.data && this.data.profileUrl ? this.data.profileUrl : null;
+    }
+
     get offers() {
         return decorateOffers(this.data && this.data.programs);
     }

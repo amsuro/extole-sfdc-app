@@ -26,6 +26,7 @@ function mount(objectApiName, props = {}) {
 
 const offers = {
     hasAnyData: true,
+    profileUrl: 'https://my.extole.com/profiles/view/p1?client_id=1',
     programs: [
         {
             program: 'simple-offer-test',
@@ -67,6 +68,9 @@ describe('extoleOffersCard', () => {
         expect(el.shadowRoot.querySelector('c-extole-card-header').label).toBe(
             'Extole Offers'
         );
+        expect(
+            el.shadowRoot.querySelector('c-extole-card-header').profileUrl
+        ).toBe('https://my.extole.com/profiles/view/p1?client_id=1');
         const pills = [...el.shadowRoot.querySelectorAll('.program-pill')];
         expect(pills.map((p) => p.textContent)).toEqual([
             'simple-offer-test',

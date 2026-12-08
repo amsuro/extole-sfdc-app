@@ -1639,4 +1639,112 @@ private class ExtolePersonCardControllerTest {
 
         System.assertEquals(false, result.hasAnyData);
     }
+
+    private static ExtolePersonCard.CardData cardFor(
+        ExtoleConfigurableMock mock
+    ) {
+        Test.setMock(HttpCalloutMock.class, mock);
+        Test.startTest();
+        ExtolePersonCard.CardData result = ExtolePersonCardController.getCardData(
+            'advocate@example.com'
+        );
+        Test.stopTest();
+        return result;
+    }
+
+    @IsTest
+    static void testProfileLinkCarriesTheClientIdFromTheToken() {
+        ExtolePersonCard.CardData result = cardFor(
+            new ExtoleConfigurableMock()
+                .addPattern(
+                    '/v4/tokens',
+                    200,
+                    '{"type":"USER","client_id":"1214577210","scopes":["CLIENT_ADMIN"]}'
+                )
+                .addPattern(
+                    '/v5/persons?identity_key_value=',
+                    200,
+                    '[{"id":"p_advocate"}]'
+                )
+                .withDefault(200, '[]')
+        );
+
+        System.assertEquals(
+            'https://my.extole.com/profiles/view/p_advocate?client_id=1214577210',
+            result.profileUrl
+        );
+    }
+
+    @IsTest
+    static void testProfileLinkStillWorksWhenTheTokenLookupFails() {
+        ExtolePersonCard.CardData result = cardFor(
+            new ExtoleConfigurableMock()
+                .addPattern('/v4/tokens', 403, '{"code":"access_denied"}')
+                .addPattern(
+                    '/v5/persons?identity_key_value=',
+                    200,
+                    '[{"id":"p_advocate"}]'
+                )
+                .withDefault(200, '[]')
+        );
+
+        System.assertEquals(
+            'https://my.extole.com/profiles/view/p_advocate',
+            result.profileUrl
+        );
+    }
+
+    @IsTest
+    static void testProfileLinkReadsTheClientIdFromAListToo() {
+        ExtolePersonCard.CardData result = cardFor(
+            new ExtoleConfigurableMock()
+                .addPattern('/v4/tokens', 200, '[{"client_id":"42"}]')
+                .addPattern(
+                    '/v5/persons?identity_key_value=',
+                    200,
+                    '[{"id":"p_advocate"}]'
+                )
+                .withDefault(200, '[]')
+        );
+
+        System.assert(result.profileUrl.endsWith('?client_id=42'));
+    }
+
+    @IsTest
+    static void testProfileUrlEncodesIdsAndSkipsBlankPerson() {
+        System.assertEquals(
+            null,
+            ExtolePersonCardController.profileUrl('', '1')
+        );
+        System.assertEquals(
+            'https://my.extole.com/profiles/view/a%2Fb?client_id=c%26d',
+            ExtolePersonCardController.profileUrl('a/b', 'c&d')
+        );
+    }
+
+    @IsTest
+    static void testAPersonExtoleDoesNotKnowHasNoProfileLink() {
+        ExtolePersonCard.CardData result = cardFor(
+            new ExtoleConfigurableMock().withDefault(200, '[]')
+        );
+
+        System.assertEquals(null, result.profileUrl);
+    }
+
+    @IsTest
+    static void testOffersCarryTheSameProfileLink() {
+        ExtolePersonCard.OffersData result = offersFor(
+            offersMock('[]', '[]', '[]')
+                .addPattern(
+                    '/v4/tokens',
+                    200,
+                    '{"type":"USER","client_id":"1214577210"}'
+                )
+        );
+
+        System.assertEquals(
+            'https://my.extole.com/profiles/view/p_own?client_id=1214577210',
+            result.profileUrl
+        );
+    }
 }

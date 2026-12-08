@@ -3,6 +3,8 @@ public with sharing class ExtolePersonCardController {
     // A friend costs about three callouts (person, data, steps) and a
     // transaction allows 100, so loading everyone at once is not possible.
     private static final Integer CALLOUTS_PER_FRIEND = 3;
+    private static final String PROFILE_URL_BASE = 'https://my.extole.com/profiles/view/';
+    private static final String TOKENS_PATH = '/v4/tokens';
     private static final Integer PAGE_SIZE = 100;
     private static final Integer MAX_PAGES = 10;
     private static final Set<String> DECLINED_STATES = new Set<String>{
@@ -37,6 +39,10 @@ public with sharing class ExtolePersonCardController {
             String personId = lookupPersonId(config, client, email);
             if (personId == null)
                 return result;
+            result.profileUrl = profileUrl(
+                personId,
+                fetchClientId(config, client)
+            );
 
             result.shareLinks = fetchShareLinks(config, client, personId);
 
@@ -229,6 +235,10 @@ public with sharing class ExtolePersonCardController {
             String personId = lookupPersonId(config, client, email);
             if (personId == null)
                 return result;
+            result.profileUrl = profileUrl(
+                personId,
+                fetchClientId(config, client)
+            );
 
             String personPath = ExtoleConstants.PEOPLE_PATH + '/' + personId;
             Pages referrerPages = fetchPages(
@@ -594,6 +604,54 @@ public with sharing class ExtolePersonCardController {
             return null;
         Map<String, Object> p = (Map<String, Object>) persons[0];
         return (String) p.get('id');
+    }
+
+    // Opens the person's profile in My Extole. The client id makes My Extole
+    // offer to switch client for people who can see more than one.
+    @TestVisible
+    private static String profileUrl(String personId, String clientId) {
+        if (String.isBlank(personId))
+            return null;
+        String url =
+            PROFILE_URL_BASE + EncodingUtil.urlEncode(personId, 'UTF-8');
+        if (String.isNotBlank(clientId))
+            url += '?client_id=' + EncodingUtil.urlEncode(clientId, 'UTF-8');
+        return url;
+    }
+
+    // The client the API token belongs to. Null when it can't be read, and
+    // the link then opens without a client.
+    private static String fetchClientId(
+        ExtoleConfig config,
+        ExtoleClient client
+    ) {
+        try {
+            HttpResponse res = client.send(
+                config,
+                getRequest(config, TOKENS_PATH)
+            );
+            if (res.getStatusCode() < 200 || res.getStatusCode() >= 300)
+                return null;
+            Object parsed = JSON.deserializeUntyped(res.getBody());
+            if (parsed instanceof List<Object>) {
+                List<Object> items = (List<Object>) parsed;
+                if (
+                    items.isEmpty() ||
+                    !(items[0] instanceof Map<String, Object>)
+                )
+                    return null;
+                parsed = items[0];
+            }
+            if (!(parsed instanceof Map<String, Object>))
+                return null;
+            String clientId = getString(
+                (Map<String, Object>) parsed,
+                'client_id'
+            );
+            return String.isBlank(clientId) ? null : clientId;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static List<ExtolePersonCard.ShareLink> fetchShareLinks(
