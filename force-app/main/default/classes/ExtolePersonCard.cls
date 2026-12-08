@@ -103,6 +103,26 @@ public with sharing class ExtolePersonCard {
         public Boolean hasAnyData = false;
     }
 
+    public class OwnProgram {
+        @AuraEnabled
+        public String program;
+        @AuraEnabled
+        public Reward reward;
+        @AuraEnabled
+        public String status;
+        @AuraEnabled
+        public List<JourneyStep> steps = new List<JourneyStep>();
+    }
+
+    public class OffersData {
+        @AuraEnabled
+        public String email;
+        @AuraEnabled
+        public List<OwnProgram> programs = new List<OwnProgram>();
+        @AuraEnabled
+        public Boolean hasAnyData = false;
+    }
+
     public class SfdcLink {
         @AuraEnabled
         public String email;

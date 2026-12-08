@@ -11,6 +11,8 @@ public with sharing class ExtolePersonCardController {
         'REVOKED'
     };
     private static final Integer MAX_DECISION_PAGES = 3;
+    private static final String REFERRERS_QUERY = 'my_roles=FRIEND&include_duplicate_identities=true';
+    private static final String DECISIONS_QUERY = 'names=reward_evaluated&names=reward_manually_declined&names=reward_manually_approved';
     // Reward states for a reward that was given. EXPIRED can only follow
     // EARNED, FULFILLED or SENT, so the person did get one.
     private static final Set<String> REWARDED_STATES = new Set<String>{
@@ -50,7 +52,7 @@ public with sharing class ExtolePersonCardController {
                 config,
                 client,
                 personPath + '/relationships',
-                'my_roles=FRIEND&include_duplicate_identities=true',
+                REFERRERS_QUERY,
                 MAX_PAGES
             );
             Pages rewardPages = fetchPages(
@@ -64,7 +66,7 @@ public with sharing class ExtolePersonCardController {
                 config,
                 client,
                 personPath + '/steps',
-                'names=reward_evaluated&names=reward_manually_declined&names=reward_manually_approved',
+                DECISIONS_QUERY,
                 MAX_DECISION_PAGES
             );
             result.friendsTruncated = relPages.truncated;
@@ -75,7 +77,8 @@ public with sharing class ExtolePersonCardController {
             );
             Boolean decisionsAttributed = addDeclinedEvaluations(
                 decisionPages.rows,
-                declinedFriendIds
+                declinedFriendIds,
+                null
             );
             Boolean statusKnown =
                 !rewardPages.truncated &&
@@ -158,7 +161,8 @@ public with sharing class ExtolePersonCardController {
                 config,
                 client,
                 friendPrograms,
-                campaignByProgram
+                campaignByProgram,
+                'FRIEND'
             );
             Map<String, PersonProfile> profileById = fetchPersonProfiles(
                 config,
@@ -203,6 +207,158 @@ public with sharing class ExtolePersonCardController {
         } catch (Exception e) {
             System.debug(
                 'ExtolePersonCardController.getCardData ERROR: ' +
+                e.getMessage()
+            );
+        }
+        return result;
+    }
+
+    // The programs a person is in themselves, with their steps and reward. A
+    // program that referred them shows on the person card instead.
+    @AuraEnabled(cacheable=true)
+    public static ExtolePersonCard.OffersData getOffersData(String email) {
+        ExtolePersonCard.OffersData result = new ExtolePersonCard.OffersData();
+        result.email = email;
+        if (String.isBlank(email))
+            return result;
+
+        try {
+            ExtoleConfig config = new ExtoleConfig('Extole_API');
+            ExtoleClient client = new ExtoleClient();
+
+            String personId = lookupPersonId(config, client, email);
+            if (personId == null)
+                return result;
+
+            String personPath = ExtoleConstants.PEOPLE_PATH + '/' + personId;
+            Pages referrerPages = fetchPages(
+                config,
+                client,
+                personPath + '/relationships',
+                REFERRERS_QUERY,
+                MAX_PAGES
+            );
+            // Without the full list of referrals there is no telling an
+            // offer from a referral, so show nothing.
+            if (referrerPages.truncated)
+                return result;
+            Set<String> referralPrograms = new Set<String>();
+            for (
+                ExtolePersonCard.ReferredBy rb : referrersFrom(
+                    referrerPages.rows
+                )
+            ) {
+                referralPrograms.add(rb.program);
+            }
+
+            Pages rewardPages = fetchPages(
+                config,
+                client,
+                personPath + '/rewards',
+                '',
+                MAX_PAGES
+            );
+            Pages decisionPages = fetchPages(
+                config,
+                client,
+                personPath + '/steps',
+                DECISIONS_QUERY,
+                MAX_DECISION_PAGES
+            );
+            Pages stepPages = fetchPages(
+                config,
+                client,
+                personPath + '/steps',
+                'journey_names=PARTICIPANT&is_primary=true',
+                MAX_PAGES
+            );
+
+            Set<String> declinedPrograms = new Set<String>();
+            Map<String, ExtolePersonCard.Reward> rewardByProgram = ownRewardsByProgram(
+                rewardPages.rows,
+                declinedPrograms
+            );
+            Boolean decisionsAttributed = addDeclinedEvaluations(
+                decisionPages.rows,
+                declinedPrograms,
+                personId
+            );
+            Boolean statusKnown =
+                !rewardPages.truncated &&
+                !decisionPages.truncated &&
+                decisionsAttributed;
+
+            List<String> programs = new List<String>();
+            Map<String, List<ExtolePersonCard.JourneyStep>> completedByProgram = new Map<String, List<ExtolePersonCard.JourneyStep>>();
+            for (Object o : stepPages.rows) {
+                Map<String, Object> row = (Map<String, Object>) o;
+                String program = getString(row, 'program');
+                if (
+                    String.isBlank(program) ||
+                    referralPrograms.contains(program)
+                )
+                    continue;
+                if (!completedByProgram.containsKey(program)) {
+                    programs.add(program);
+                    completedByProgram.put(
+                        program,
+                        new List<ExtolePersonCard.JourneyStep>()
+                    );
+                }
+                ExtolePersonCard.JourneyStep step = completedStep(row);
+                if (step != null)
+                    completedByProgram.get(program).add(step);
+            }
+            List<String> decidedPrograms = new List<String>(
+                rewardByProgram.keySet()
+            );
+            decidedPrograms.addAll(declinedPrograms);
+            for (String program : decidedPrograms) {
+                if (
+                    !referralPrograms.contains(program) &&
+                    !completedByProgram.containsKey(program)
+                ) {
+                    programs.add(program);
+                    completedByProgram.put(
+                        program,
+                        new List<ExtolePersonCard.JourneyStep>()
+                    );
+                }
+            }
+
+            Map<String, String> campaignByProgram = fetchProgramCampaigns(
+                config,
+                client,
+                new Set<String>(programs)
+            );
+            for (String program : programs) {
+                ExtolePersonCard.OwnProgram op = new ExtolePersonCard.OwnProgram();
+                op.program = program;
+                op.reward = rewardByProgram.get(program);
+                op.status = rewardStatus(
+                    op.reward,
+                    declinedPrograms.contains(program),
+                    statusKnown
+                );
+                op.steps = completedByProgram.get(program);
+                if (Limits.getCallouts() + 2 <= Limits.getLimitCallouts()) {
+                    List<ExtolePersonCard.JourneyStep> template = fetchProgramTemplates(
+                            config,
+                            client,
+                            new Set<String>{ program },
+                            campaignByProgram,
+                            'PARTICIPANT'
+                        )
+                        .get(program);
+                    if (template != null && !template.isEmpty())
+                        op.steps = mergeSteps(template, op.steps);
+                }
+                result.programs.add(op);
+            }
+            result.hasAnyData = !result.programs.isEmpty();
+        } catch (Exception e) {
+            System.debug(
+                'ExtolePersonCardController.getOffersData ERROR: ' +
                 e.getMessage()
             );
         }
@@ -315,7 +471,8 @@ public with sharing class ExtolePersonCardController {
                 config,
                 client,
                 friendPrograms,
-                fetchProgramCampaigns(config, client, friendPrograms)
+                fetchProgramCampaigns(config, client, friendPrograms),
+                'FRIEND'
             );
             Map<String, PersonProfile> profileById = fetchPersonProfiles(
                 config,
@@ -545,6 +702,38 @@ public with sharing class ExtolePersonCardController {
         return out;
     }
 
+    // The rewards a person earned for themselves, by program. A friend's
+    // reward carries other_person_id; this person's own does not.
+    private static Map<String, ExtolePersonCard.Reward> ownRewardsByProgram(
+        List<Object> raw,
+        Set<String> declinedPrograms
+    ) {
+        Map<String, ExtolePersonCard.Reward> out = new Map<String, ExtolePersonCard.Reward>();
+        for (Object o : raw) {
+            Map<String, Object> m = (Map<String, Object>) o;
+            String state = getString(m, 'state');
+            Boolean rewarded = REWARDED_STATES.contains(state);
+            if (!rewarded && !DECLINED_STATES.contains(state))
+                continue;
+
+            Object dataRaw = m.get('data');
+            if (
+                dataRaw instanceof Map<String, Object> &&
+                dataString((Map<String, Object>) dataRaw, 'other_person_id') !=
+                null
+            )
+                continue;
+            String program = getString(m, 'program');
+            if (String.isBlank(program))
+                continue;
+            if (!rewarded)
+                declinedPrograms.add(program);
+            else if (!out.containsKey(program))
+                out.put(program, buildReward(m, state));
+        }
+        return out;
+    }
+
     private class PersonProfile {
         String email;
         String displayName;
@@ -685,7 +874,8 @@ public with sharing class ExtolePersonCardController {
         ExtoleConfig config,
         ExtoleClient client,
         Set<String> programs,
-        Map<String, String> campaignByProgram
+        Map<String, String> campaignByProgram,
+        String journey
     ) {
         Map<String, List<ExtolePersonCard.JourneyStep>> out = new Map<String, List<ExtolePersonCard.JourneyStep>>();
         Map<String, String> programToCampaignId = new Map<String, String>();
@@ -696,19 +886,15 @@ public with sharing class ExtolePersonCardController {
 
         for (String prog : programToCampaignId.keySet()) {
             String cid = programToCampaignId.get(prog);
-            Set<String> friendControllerNames = fetchFriendControllerStepNames(
+            Set<String> controllerNames = fetchControllerStepNames(
                 config,
                 client,
-                cid
+                cid,
+                journey
             );
             out.put(
                 prog,
-                fetchCampaignFlowSteps(
-                    config,
-                    client,
-                    cid,
-                    friendControllerNames
-                )
+                fetchCampaignFlowSteps(config, client, cid, controllerNames)
             );
         }
         return out;
@@ -747,18 +933,11 @@ public with sharing class ExtolePersonCardController {
             if (raw == null)
                 return out;
             for (Object o : raw) {
-                Map<String, Object> s = (Map<String, Object>) o;
-                String name = getString(s, 'name');
-                if (name == null || ATTRIBUTION_STEPS.contains(name))
-                    continue;
-                ExtolePersonCard.JourneyStep step = new ExtolePersonCard.JourneyStep();
-                step.name = name;
-                String apiLabel = getString(s, 'label');
-                step.label = String.isNotBlank(apiLabel)
-                    ? apiLabel
-                    : prettifyStepName(name);
-                step.dateCompleted = getString(s, 'event_date');
-                out.add(step);
+                ExtolePersonCard.JourneyStep step = completedStep(
+                    (Map<String, Object>) o
+                );
+                if (step != null)
+                    out.add(step);
             }
         } catch (Exception e) {
             System.debug(
@@ -768,10 +947,29 @@ public with sharing class ExtolePersonCardController {
         return out;
     }
 
-    private static Set<String> fetchFriendControllerStepNames(
+    // A step the person completed, or null for the system steps that are
+    // never shown.
+    private static ExtolePersonCard.JourneyStep completedStep(
+        Map<String, Object> s
+    ) {
+        String name = getString(s, 'name');
+        if (name == null || ATTRIBUTION_STEPS.contains(name))
+            return null;
+        ExtolePersonCard.JourneyStep step = new ExtolePersonCard.JourneyStep();
+        step.name = name;
+        String apiLabel = getString(s, 'label');
+        step.label = String.isNotBlank(apiLabel)
+            ? apiLabel
+            : prettifyStepName(name);
+        step.dateCompleted = getString(s, 'event_date');
+        return step;
+    }
+
+    private static Set<String> fetchControllerStepNames(
         ExtoleConfig config,
         ExtoleClient client,
-        String campaignId
+        String campaignId,
+        String journey
     ) {
         Set<String> names = new Set<String>();
         HttpRequest req = getRequest(
@@ -796,7 +994,7 @@ public with sharing class ExtolePersonCardController {
                 if (!(jnRaw instanceof List<Object>))
                     continue;
                 for (Object jn : (List<Object>) jnRaw) {
-                    if ('FRIEND'.equals(String.valueOf(jn))) {
+                    if (journey.equals(String.valueOf(jn))) {
                         String cname = getString(c, 'name');
                         if (cname != null)
                             names.add(cname);
@@ -806,7 +1004,7 @@ public with sharing class ExtolePersonCardController {
             }
         } catch (Exception e) {
             System.debug(
-                'fetchFriendControllerStepNames ERROR campaign=' +
+                'fetchControllerStepNames ERROR campaign=' +
                     campaignId +
                     ': ' +
                     e.getMessage()
@@ -1223,12 +1421,15 @@ public with sharing class ExtolePersonCardController {
 
     // Adds the friends whose latest reward decision is a decline. A decision
     // is a reward_evaluated step (state "declined") or a manual decline or
-    // approval; the newest one for a friend wins. Returns false when a
-    // decision is not keyed by a friend's person id (rewardBehavior
-    // EVERY_ACTION keys it by a step event), since it can't be tied to one.
+    // approval; the newest one for a friend wins. With ownPersonId set, it
+    // adds the programs the person was declined in instead, from decisions
+    // keyed by that person. Returns false when a decision is not keyed by a
+    // person id (rewardBehavior EVERY_ACTION keys it by a step event), since
+    // it can't be tied to anyone.
     private static Boolean addDeclinedEvaluations(
         List<Object> steps,
-        Set<String> declinedFriendIds
+        Set<String> declinedKeys,
+        String ownPersonId
     ) {
         Map<String, String> latestDate = new Map<String, String>();
         Map<String, Boolean> latestDeclined = new Map<String, Boolean>();
@@ -1255,21 +1456,26 @@ public with sharing class ExtolePersonCardController {
                 attributed = false;
                 continue;
             }
-            String friendId = getString((Map<String, Object>) key, 'value');
+            String keyPersonId = getString((Map<String, Object>) key, 'value');
+            String decided = ownPersonId == null
+                ? keyPersonId
+                : (ownPersonId == keyPersonId
+                      ? getString(step, 'program')
+                      : null);
             String stepDate = getString(step, 'event_date');
-            if (friendId == null || stepDate == null)
+            if (decided == null || stepDate == null)
                 continue;
             if (
-                !latestDate.containsKey(friendId) ||
-                stepDate > latestDate.get(friendId)
+                !latestDate.containsKey(decided) ||
+                stepDate > latestDate.get(decided)
             ) {
-                latestDate.put(friendId, stepDate);
-                latestDeclined.put(friendId, declined);
+                latestDate.put(decided, stepDate);
+                latestDeclined.put(decided, declined);
             }
         }
-        for (String friendId : latestDeclined.keySet()) {
-            if (latestDeclined.get(friendId))
-                declinedFriendIds.add(friendId);
+        for (String decided : latestDeclined.keySet()) {
+            if (latestDeclined.get(decided))
+                declinedKeys.add(decided);
         }
         return attributed;
     }
