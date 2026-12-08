@@ -64,6 +64,9 @@ describe('extoleOffersCard', () => {
         expect(getOffersData).toHaveBeenCalledWith({
             email: 'maple@example.com'
         });
+        expect(el.shadowRoot.querySelector('c-extole-card-header').label).toBe(
+            'Extole Offers'
+        );
         const pills = [...el.shadowRoot.querySelectorAll('.program-pill')];
         expect(pills.map((p) => p.textContent)).toEqual([
             'simple-offer-test',
