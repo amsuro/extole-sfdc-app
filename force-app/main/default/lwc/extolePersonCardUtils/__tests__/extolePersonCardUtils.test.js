@@ -10,7 +10,9 @@ import {
     groupReferrers,
     mergeReferrers,
     detailsArgs,
-    attachRewards
+    attachRewards,
+    FRIENDS_HELP_TEXT,
+    OFFERS_HELP_TEXT
 } from 'c/extolePersonCardUtils';
 
 describe('helpers', () => {
@@ -408,5 +410,17 @@ describe('decorateOffers', () => {
         ]);
         expect(offers.map((o) => o.key)).toEqual(['a', 'b']);
         expect(decorateOffers(null)).toEqual([]);
+    });
+});
+
+describe('help text', () => {
+    it('explains the step colours on both cards', () => {
+        for (const text of [FRIENDS_HELP_TEXT, OFFERS_HELP_TEXT]) {
+            expect(text).toContain('Green steps counted');
+            expect(text).toContain("red failed Extole's checks");
+            expect(text).toContain("hollow haven't happened yet");
+        }
+        expect(FRIENDS_HELP_TEXT).toContain('People this person referred');
+        expect(OFFERS_HELP_TEXT).toContain('not through a referral');
     });
 });

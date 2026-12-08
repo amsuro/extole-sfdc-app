@@ -71,6 +71,9 @@ describe('extoleOffersCard', () => {
         expect(
             el.shadowRoot.querySelector('c-extole-card-header').profileUrl
         ).toBe('https://my.extole.com/profiles/view/p1?client_id=1');
+        expect(
+            el.shadowRoot.querySelector('c-extole-card-header').helpText
+        ).toContain('red failed');
         const pills = [...el.shadowRoot.querySelectorAll('.program-pill')];
         expect(pills.map((p) => p.textContent)).toEqual([
             'simple-offer-test',

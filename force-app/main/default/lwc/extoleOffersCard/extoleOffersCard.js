@@ -1,7 +1,7 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getRecord, getFieldValue } from 'lightning/uiRecordApi';
 import getOffersData from '@salesforce/apex/ExtolePersonCardController.getOffersData';
-import { decorateOffers } from 'c/extolePersonCardUtils';
+import { decorateOffers, OFFERS_HELP_TEXT } from 'c/extolePersonCardUtils';
 
 import LEAD_EMAIL from '@salesforce/schema/Lead.Email';
 import CONTACT_EMAIL from '@salesforce/schema/Contact.Email';
@@ -11,6 +11,7 @@ export default class ExtoleOffersCard extends LightningElement {
     @api objectApiName;
     @api disabled = false;
 
+    helpText = OFFERS_HELP_TEXT;
     email = null;
     data = null;
     isLoading = false;

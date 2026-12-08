@@ -195,6 +195,11 @@
                                 class="section-chevron"
                             ></lightning-icon>
                             <span class="section-label">{friendsLabel}</span>
+                            <lightning-helptext
+                                content={helpText}
+                                class="section-help"
+                                onclick={stopClick}
+                            ></lightning-helptext>
                             <template lwc:if={friendsExpandable}>
                                 <button
                                     type="button"
