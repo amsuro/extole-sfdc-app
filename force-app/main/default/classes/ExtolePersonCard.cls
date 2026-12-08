@@ -24,6 +24,8 @@ public with sharing class ExtolePersonCard {
         public String label;
         @AuraEnabled
         public String dateCompleted;
+        @AuraEnabled
+        public Boolean failed = false;
     }
 
     public class Friend {

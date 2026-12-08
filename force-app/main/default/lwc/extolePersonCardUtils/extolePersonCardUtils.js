@@ -99,9 +99,11 @@ export function decorateMilestones(steps) {
         key: st.name,
         label: st.label,
         date: st.dateCompleted ? formatShortDate(st.dateCompleted) : null,
-        rowClass: st.dateCompleted
-            ? 'milestone-row milestone-row-completed'
-            : 'milestone-row milestone-row-pending'
+        rowClass: st.failed
+            ? 'milestone-row milestone-row-failed'
+            : st.dateCompleted
+              ? 'milestone-row milestone-row-completed'
+              : 'milestone-row milestone-row-pending'
     }));
 }
 

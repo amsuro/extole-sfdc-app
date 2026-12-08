@@ -1027,6 +1027,7 @@ public with sharing class ExtolePersonCardController {
             ? apiLabel
             : prettifyStepName(name);
         step.dateCompleted = getString(s, 'event_date');
+        step.failed = 'LOW'.equals(getString(s, 'quality'));
         return step;
     }
 
@@ -1153,9 +1154,17 @@ public with sharing class ExtolePersonCardController {
         List<ExtolePersonCard.JourneyStep> completed
     ) {
         Map<String, String> dateByName = new Map<String, String>();
+        Map<String, Boolean> failedByName = new Map<String, Boolean>();
         for (ExtolePersonCard.JourneyStep s : completed) {
-            if (s.name != null && s.dateCompleted != null)
+            if (s.name == null)
+                continue;
+            if (s.dateCompleted != null)
                 dateByName.put(s.name, s.dateCompleted);
+            Boolean prior = failedByName.get(s.name);
+            failedByName.put(
+                s.name,
+                (prior == null || prior) && s.failed == true
+            );
         }
         List<ExtolePersonCard.JourneyStep> result = new List<ExtolePersonCard.JourneyStep>();
         for (ExtolePersonCard.JourneyStep template : flowSteps) {
@@ -1163,6 +1172,7 @@ public with sharing class ExtolePersonCardController {
             step.name = template.name;
             step.label = template.label;
             step.dateCompleted = dateByName.get(template.name);
+            step.failed = failedByName.get(template.name) == true;
             result.add(step);
         }
         return result;
