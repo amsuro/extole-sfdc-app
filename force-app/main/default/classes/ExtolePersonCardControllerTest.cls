@@ -1747,4 +1747,82 @@ private class ExtolePersonCardControllerTest {
             result.profileUrl
         );
     }
+
+    private static String ownStepWithQuality(
+        String name,
+        String program,
+        String stamp,
+        String quality
+    ) {
+        return ownStep(name, program, stamp)
+            .replace(
+                '"journey_name"',
+                '"quality":"' + quality + '","journey_name"'
+            );
+    }
+
+    @IsTest
+    static void testAStepThatFailedQualityIsMarkedFailedAndKeepsItsDate() {
+        ExtolePersonCard.OffersData result = offersFor(
+            offersMock(
+                '[]',
+                '[]',
+                '[' +
+                    ownStepWithQuality(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-18T14:51:18.701-08:00',
+                        'LOW'
+                    ) +
+                    ']'
+            )
+        );
+
+        ExtolePersonCard.JourneyStep step = result.programs[0].steps[0];
+        System.assertEquals(true, step.failed);
+        System.assertNotEquals(null, step.dateCompleted);
+        System.assertEquals(false, result.programs[0].steps[1].failed);
+    }
+
+    @IsTest
+    static void testAStepIsFailedOnlyWhenEveryOccurrenceFailedQuality() {
+        ExtolePersonCard.OffersData result = offersFor(
+            offersMock(
+                '[]',
+                '[]',
+                '[' +
+                    ownStepWithQuality(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-18T14:51:18.701-08:00',
+                        'HIGH'
+                    ) +
+                    ',' +
+                    ownStepWithQuality(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-19T14:51:18.701-08:00',
+                        'LOW'
+                    ) +
+                    ',' +
+                    ownStepWithQuality(
+                        'second_step',
+                        'own-offer',
+                        '2026-11-19T14:51:18.701-08:00',
+                        'LOW'
+                    ) +
+                    ',' +
+                    ownStepWithQuality(
+                        'second_step',
+                        'own-offer',
+                        '2026-11-20T14:51:18.701-08:00',
+                        'LOW'
+                    ) +
+                    ']'
+            )
+        );
+
+        System.assertEquals(false, result.programs[0].steps[0].failed);
+        System.assertEquals(true, result.programs[0].steps[1].failed);
+    }
 }

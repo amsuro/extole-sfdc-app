@@ -318,6 +318,30 @@ describe('decorateMilestones', () => {
         ]);
     });
 
+    it('marks a step that failed quality as failed and still shows its date', () => {
+        const rows = decorateMilestones([
+            {
+                name: 'a',
+                label: 'A',
+                dateCompleted: '2026-10-21T08:00:00',
+                failed: true
+            },
+            {
+                name: 'b',
+                label: 'B',
+                dateCompleted: '2026-10-22T08:00:00',
+                failed: false
+            },
+            { name: 'c', label: 'C', dateCompleted: null, failed: false }
+        ]);
+        expect(rows.map((r) => r.rowClass)).toEqual([
+            'milestone-row milestone-row-failed',
+            'milestone-row milestone-row-completed',
+            'milestone-row milestone-row-pending'
+        ]);
+        expect(rows[0].date).toBe('10/21/26');
+    });
+
     it('returns no rows when there are no steps', () => {
         expect(decorateMilestones(null)).toEqual([]);
         expect(decorateMilestones([])).toEqual([]);

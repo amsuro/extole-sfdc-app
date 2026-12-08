@@ -94,14 +94,18 @@ export function describeReward(f, amountLabel) {
     };
 }
 
+// A step that happened is green, one that happened but failed Extole's
+// quality checks is red (its date still shows), and one not reached is hollow.
 export function decorateMilestones(steps) {
     return (steps || []).map((st) => ({
         key: st.name,
         label: st.label,
         date: st.dateCompleted ? formatShortDate(st.dateCompleted) : null,
-        rowClass: st.dateCompleted
-            ? 'milestone-row milestone-row-completed'
-            : 'milestone-row milestone-row-pending'
+        rowClass: st.failed
+            ? 'milestone-row milestone-row-failed'
+            : st.dateCompleted
+              ? 'milestone-row milestone-row-completed'
+              : 'milestone-row milestone-row-pending'
     }));
 }
 

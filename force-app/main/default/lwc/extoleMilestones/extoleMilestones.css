@@ -37,6 +37,15 @@
     font-weight: 600;
 }
 
+.milestone-row-failed .milestone-bullet {
+    background: #c23934;
+}
+
+.milestone-row-failed .milestone-label {
+    color: #c23934;
+    font-weight: 600;
+}
+
 .milestone-row-pending .milestone-bullet {
     background: transparent;
     border: 1.5px solid #cbcfd4;
