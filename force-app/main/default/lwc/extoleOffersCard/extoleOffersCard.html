@@ -1,0 +1,49 @@
+<template>
+    <template lwc:if={disabled}></template>
+    <template lwc:else>
+        <template lwc:if={isLoading}>
+            <div class="loading-row">
+                <lightning-spinner
+                    size="small"
+                    alternative-text="Loading"
+                ></lightning-spinner>
+            </div>
+        </template>
+
+        <template lwc:elseif={shouldRender}>
+            <div class="offers-card">
+                <div class="card-header">Extole Offers</div>
+                <template for:each={offers} for:item="offer">
+                    <div key={offer.key} class="offer">
+                        <div class="offer-head">
+                            <span
+                                class="program-pill"
+                                style={offer.programStyle}
+                                >{offer.program}</span
+                            >
+                            <template lwc:if={offer.rewardText}>
+                                <span class={offer.rewardClass}
+                                    >{offer.rewardText}<template
+                                        lwc:if={offer.rewardDateText}
+                                        ><span class="pill-date"
+                                            >{offer.rewardDateText}</span
+                                        ></template
+                                    ></span
+                                >
+                            </template>
+                        </div>
+                        <template lwc:if={offer.hasMilestones}>
+                            <c-extole-milestones
+                                milestones={offer.milestones}
+                            ></c-extole-milestones>
+                        </template>
+                    </div>
+                </template>
+            </div>
+        </template>
+
+        <template lwc:if={loadError}>
+            <div class="error-banner">{loadError}</div>
+        </template>
+    </template>
+</template>
