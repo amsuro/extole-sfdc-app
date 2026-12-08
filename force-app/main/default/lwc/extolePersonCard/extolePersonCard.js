@@ -5,6 +5,7 @@ import getFriendDetails from '@salesforce/apex/ExtolePersonCardController.getFri
 import getReferrerDetails from '@salesforce/apex/ExtolePersonCardController.getReferrerDetails';
 import getShareLinkFieldSetting from '@salesforce/apex/ExtoleBackfillController.getShareLinkFieldSetting';
 import ExtolePersonCardModal from 'c/extolePersonCardModal';
+import ExtoleReferrersModal from 'c/extoleReferrersModal';
 import {
     programColors,
     computeInitials,
@@ -284,6 +285,15 @@ export default class ExtolePersonCard extends LightningElement {
             loaded: this.friendsLoaded,
             friendsTruncated: this.friendsTruncated,
             advocateAmounts: this.card.advocateAmounts
+        });
+    }
+
+    async handleExpandReferrers(event) {
+        event.stopPropagation();
+        await ExtoleReferrersModal.open({
+            size: 'large',
+            referrerRefs: this.card.referrerRefs || [],
+            loaded: this.referrersLoaded
         });
     }
 

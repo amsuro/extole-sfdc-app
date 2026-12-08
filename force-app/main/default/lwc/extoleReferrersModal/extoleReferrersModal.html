@@ -1,0 +1,55 @@
+<template>
+    <lightning-modal-header label={headerLabel}></lightning-modal-header>
+    <lightning-modal-body>
+        <lightning-input
+            type="search"
+            variant="label-hidden"
+            label="Search referrers"
+            placeholder="Search by name, email or program"
+            onchange={handleSearch}
+        ></lightning-input>
+        <template lwc:if={isLoading}>
+            <div class="loading-row">Loading referrers…</div>
+        </template>
+        <template lwc:if={error}>
+            <div class="error-banner">{error}</div>
+        </template>
+        <template lwc:if={showEmpty}>
+            <p class="empty">{emptyText}</p>
+        </template>
+        <template for:each={groups} for:item="g">
+            <div key={g.program} class="program-group">
+                <span class="program-pill" style={g.programStyle}
+                    >{g.program}</span
+                >
+                <template for:each={g.referrers} for:item="r">
+                    <div key={r.key} class="referred-by-row">
+                        <template lwc:if={r.isLinked}>
+                            <a href={r.sfdcUrl} class="record-link"
+                                >{r.displayName}</a
+                            >
+                        </template>
+                        <template lwc:else>
+                            <span class="plain-email">{r.displayName}</span>
+                        </template>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <div class="pager">
+            <lightning-button
+                label="Previous"
+                onclick={handlePrev}
+                disabled={prevDisabled}
+            ></lightning-button>
+            <span class="pager-range">{rangeText}</span>
+            <lightning-button
+                label="Next"
+                onclick={handleNext}
+                disabled={nextDisabled}
+            ></lightning-button>
+        </div>
+    </lightning-modal-footer>
+</template>

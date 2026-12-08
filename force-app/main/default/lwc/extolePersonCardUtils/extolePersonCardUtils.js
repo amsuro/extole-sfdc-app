@@ -173,6 +173,20 @@ export function mergeReferrers(details, refs) {
     }));
 }
 
+export function filterReferrers(referrers, query) {
+    const words = String(query || '')
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (words.length === 0) return referrers || [];
+    return (referrers || []).filter((r) => {
+        const text = [r.displayName, r.email, r.program]
+            .join(' ')
+            .toLowerCase();
+        return words.every((w) => text.includes(w));
+    });
+}
+
 export function groupReferrers(referrers) {
     const byProgram = new Map();
     for (const r of referrers || []) {
