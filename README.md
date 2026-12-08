@@ -20,6 +20,8 @@ Connects Salesforce to your Extole referral program. Syncs program KPIs into Sal
 
 **Person Card** — A Lightning component on the Lead and Contact record pages surfacing that person's Extole share links, referred friends, rewards, and inbound referrer attribution.
 
+**Offers Card** — A second Lightning component for the same record pages. It shows the Extole programs a person is in directly, not through a referral, with each program's reward and steps. The app doesn't place it: an admin adds it to the record page in Lightning App Builder.
+
 ---
 
 ## What gets installed

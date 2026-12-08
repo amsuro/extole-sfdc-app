@@ -94,13 +94,8 @@ export function describeReward(f, amountLabel) {
     };
 }
 
-export function decorateFriend(f, amounts) {
-    const { status, earned, declined, text, cls, dateText } = describeReward(
-        f,
-        amounts && amounts[f.program]
-    );
-    const displayName = f.displayName || f.email || 'Anonymous';
-    const milestones = (f.steps || []).map((st) => ({
+export function decorateMilestones(steps) {
+    return (steps || []).map((st) => ({
         key: st.name,
         label: st.label,
         date: st.dateCompleted ? formatShortDate(st.dateCompleted) : null,
@@ -108,6 +103,15 @@ export function decorateFriend(f, amounts) {
             ? 'milestone-row milestone-row-completed'
             : 'milestone-row milestone-row-pending'
     }));
+}
+
+export function decorateFriend(f, amounts) {
+    const { status, earned, declined, text, cls, dateText } = describeReward(
+        f,
+        amounts && amounts[f.program]
+    );
+    const displayName = f.displayName || f.email || 'Anonymous';
+    const milestones = decorateMilestones(f.steps);
     return {
         key: f.personId,
         program: f.program || 'unknown',
@@ -179,4 +183,23 @@ export function groupReferrers(referrers) {
         programStyle: programPillStyle(program),
         referrers: list
     }));
+}
+
+// One block per program the person is in themselves. The program is the key:
+// the server returns each program once.
+export function decorateOffers(programs) {
+    return (programs || []).map((p) => {
+        const reward = describeReward(p);
+        const milestones = decorateMilestones(p.steps);
+        return {
+            key: p.program,
+            program: p.program,
+            programStyle: programPillStyle(p.program),
+            rewardText: reward.text,
+            rewardClass: reward.cls,
+            rewardDateText: reward.dateText,
+            milestones,
+            hasMilestones: milestones.length > 0
+        };
+    });
 }
