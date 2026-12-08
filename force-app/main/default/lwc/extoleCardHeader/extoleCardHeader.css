@@ -1,0 +1,23 @@
+:host {
+    display: block;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-bottom: 1px solid #ecebea;
+}
+
+.mark {
+    height: 18px;
+    width: auto;
+    flex: 0 0 auto;
+}
+
+.label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #181818;
+}

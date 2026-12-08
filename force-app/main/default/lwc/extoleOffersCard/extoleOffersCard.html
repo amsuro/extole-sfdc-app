@@ -12,7 +12,9 @@
 
         <template lwc:elseif={shouldRender}>
             <div class="offers-card">
-                <div class="card-header">Extole Offers</div>
+                <c-extole-card-header
+                    label="Extole Offers"
+                ></c-extole-card-header>
                 <template for:each={offers} for:item="offer">
                     <div key={offer.key} class="offer">
                         <div class="offer-head">
