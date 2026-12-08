@@ -14,6 +14,7 @@
             <div class="offers-card">
                 <c-extole-card-header
                     label="Extole Offers"
+                    profile-url={profileUrl}
                 ></c-extole-card-header>
                 <template for:each={offers} for:item="offer">
                     <div key={offer.key} class="offer">

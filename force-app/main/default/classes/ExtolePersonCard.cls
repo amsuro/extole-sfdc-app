@@ -78,6 +78,8 @@ public with sharing class ExtolePersonCard {
         @AuraEnabled
         public String email;
         @AuraEnabled
+        public String profileUrl;
+        @AuraEnabled
         public String firstName;
         @AuraEnabled
         public String lastName;
@@ -117,6 +119,8 @@ public with sharing class ExtolePersonCard {
     public class OffersData {
         @AuraEnabled
         public String email;
+        @AuraEnabled
+        public String profileUrl;
         @AuraEnabled
         public List<OwnProgram> programs = new List<OwnProgram>();
         @AuraEnabled

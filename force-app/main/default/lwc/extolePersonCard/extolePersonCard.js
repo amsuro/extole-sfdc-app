@@ -207,6 +207,10 @@ export default class ExtolePersonCard extends LightningElement {
         return (first + ' ' + last).trim() || this.card.email || '';
     }
 
+    get profileUrl() {
+        return this.card && this.card.profileUrl ? this.card.profileUrl : null;
+    }
+
     get initials() {
         return computeInitials(this.displayName);
     }

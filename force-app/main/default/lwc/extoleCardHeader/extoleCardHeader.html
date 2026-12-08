@@ -2,5 +2,22 @@
     <div class="header">
         <img class="mark" src={markUrl} alt="" />
         <span class="label">{label}</span>
+        <template lwc:if={profileUrl}>
+            <a
+                class="profile-link"
+                href={profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={linkTitle}
+            >
+                <span>View profile in Extole</span>
+                <lightning-icon
+                    icon-name="utility:new_window"
+                    size="xx-small"
+                    alternative-text="Opens in a new tab"
+                    class="profile-link-icon"
+                ></lightning-icon>
+            </a>
+        </template>
     </div>
 </template>
