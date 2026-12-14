@@ -4,6 +4,9 @@ public with sharing class ExtolePersonCardController {
     // transaction allows 100, so loading everyone at once is not possible.
     private static final Integer CALLOUTS_PER_FRIEND = 3;
     private static final Integer PAGE_SIZE = 100;
+    // reward-core keys a manually requested reward under identity_person_id,
+    // but with this prefix and a random value instead of a person id.
+    private static final String MANUAL_REWARD_KEY_PREFIX = 'manual_reward_';
     private static final Integer MAX_PAGES = 10;
     private static final Set<String> DECLINED_STATES = new Set<String>{
         'FAILED',
@@ -78,6 +81,7 @@ public with sharing class ExtolePersonCardController {
             Boolean decisionsAttributed = addDeclinedEvaluations(
                 decisionPages.rows,
                 declinedFriendIds,
+                null,
                 null
             );
             Boolean statusKnown =
@@ -240,8 +244,10 @@ public with sharing class ExtolePersonCardController {
             );
             // Without the full list of referrals there is no telling an
             // offer from a referral, so show nothing.
-            if (referrerPages.truncated)
+            if (referrerPages.truncated) {
+                result.offersTruncated = true;
                 return result;
+            }
             Set<String> referralPrograms = new Set<String>();
             for (
                 ExtolePersonCard.ReferredBy rb : referrersFrom(
@@ -278,10 +284,12 @@ public with sharing class ExtolePersonCardController {
                 rewardPages.rows,
                 declinedPrograms
             );
+            Set<String> unattributedPrograms = new Set<String>();
             Boolean decisionsAttributed = addDeclinedEvaluations(
                 decisionPages.rows,
                 declinedPrograms,
-                personId
+                personId,
+                unattributedPrograms
             );
             Boolean statusKnown =
                 !rewardPages.truncated &&
@@ -338,7 +346,7 @@ public with sharing class ExtolePersonCardController {
                 op.status = rewardStatus(
                     op.reward,
                     declinedPrograms.contains(program),
-                    statusKnown
+                    statusKnown && !unattributedPrograms.contains(program)
                 );
                 op.steps = completedByProgram.get(program);
                 if (Limits.getCallouts() + 2 <= Limits.getLimitCallouts()) {
@@ -357,6 +365,7 @@ public with sharing class ExtolePersonCardController {
             }
             result.hasAnyData = !result.programs.isEmpty();
         } catch (Exception e) {
+            result.offersTruncated = true;
             System.debug(
                 'ExtolePersonCardController.getOffersData ERROR: ' +
                 e.getMessage()
@@ -994,7 +1003,7 @@ public with sharing class ExtolePersonCardController {
                 if (!(jnRaw instanceof List<Object>))
                     continue;
                 for (Object jn : (List<Object>) jnRaw) {
-                    if (journey.equals(String.valueOf(jn))) {
+                    if (journey.equalsIgnoreCase(String.valueOf(jn))) {
                         String cname = getString(c, 'name');
                         if (cname != null)
                             names.add(cname);
@@ -1423,13 +1432,18 @@ public with sharing class ExtolePersonCardController {
     // is a reward_evaluated step (state "declined") or a manual decline or
     // approval; the newest one for a friend wins. With ownPersonId set, it
     // adds the programs the person was declined in instead, from decisions
-    // keyed by that person. Returns false when a decision is not keyed by a
-    // person id (rewardBehavior EVERY_ACTION keys it by a step event), since
-    // it can't be tied to anyone.
+    // keyed by that person. A decision that is not keyed by a person id
+    // (rewardBehavior EVERY_ACTION keys it by a step event) or by a manually
+    // requested reward (manual_reward_<random>) can't be tied to anyone. For
+    // a person's own programs it adds that decision's program to
+    // unattributedPrograms, so only that program's status is unknown. It
+    // returns false when such a decision can't be tied to a program either,
+    // or in the friends case, which has no programs to leave out.
     private static Boolean addDeclinedEvaluations(
         List<Object> steps,
         Set<String> declinedKeys,
-        String ownPersonId
+        String ownPersonId,
+        Set<String> unattributedPrograms
     ) {
         Map<String, String> latestDate = new Map<String, String>();
         Map<String, Boolean> latestDeclined = new Map<String, Boolean>();
@@ -1448,15 +1462,27 @@ public with sharing class ExtolePersonCardController {
                 continue;
 
             Object key = step.get('journey_key');
-            if (
-                !(key instanceof Map<String, Object>) ||
-                'identity_person_id' !=
+            String keyPersonId = key instanceof Map<String, Object> &&
+                'identity_person_id' ==
                 getString((Map<String, Object>) key, 'name')
-            ) {
-                attributed = false;
+                ? getString((Map<String, Object>) key, 'value')
+                : null;
+            Boolean manualReward =
+                ownPersonId != null &&
+                keyPersonId != null &&
+                keyPersonId.startsWith(MANUAL_REWARD_KEY_PREFIX);
+            if (keyPersonId == null || manualReward) {
+                String undecidedProgram = getString(step, 'program');
+                if (
+                    ownPersonId != null &&
+                    unattributedPrograms != null &&
+                    String.isNotBlank(undecidedProgram)
+                )
+                    unattributedPrograms.add(undecidedProgram);
+                else
+                    attributed = false;
                 continue;
             }
-            String keyPersonId = getString((Map<String, Object>) key, 'value');
             String decided = ownPersonId == null
                 ? keyPersonId
                 : (ownPersonId == keyPersonId

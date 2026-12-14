@@ -1344,6 +1344,24 @@ private class ExtolePersonCardControllerTest {
         String steps,
         String campaignSummaries
     ) {
+        return offersMock(
+            rewards,
+            decisions,
+            steps,
+            campaignSummaries,
+            '[{"name":"opportunity_closedwon","journey_names":["PARTICIPANT"]},' +
+                '{"name":"second_step","journey_names":["PARTICIPANT"]},' +
+                '{"name":"reward_evaluated","journey_names":["participant_reward"]}]'
+        );
+    }
+
+    private static ExtoleConfigurableMock offersMock(
+        String rewards,
+        String decisions,
+        String steps,
+        String campaignSummaries,
+        String controllers
+    ) {
         return new ExtoleConfigurableMock()
             .addPattern(
                 decisionsUrl(0).replace('/steps', '/v5/persons/p_own/steps'),
@@ -1367,13 +1385,7 @@ private class ExtolePersonCardControllerTest {
                 '[{"id":"p_own"}]'
             )
             .addPattern('/v2/campaign-summaries', 200, campaignSummaries)
-            .addPattern(
-                '/v2/campaigns/c_own/controllers/built',
-                200,
-                '[{"name":"opportunity_closedwon","journey_names":["PARTICIPANT"]},' +
-                    '{"name":"second_step","journey_names":["PARTICIPANT"]},' +
-                    '{"name":"reward_evaluated","journey_names":["participant_reward"]}]'
-            )
+            .addPattern('/v2/campaigns/c_own/controllers/built', 200, controllers)
             .addPattern(
                 '/v2/campaigns/c_own/flow-steps/built',
                 200,
@@ -1613,6 +1625,103 @@ private class ExtolePersonCardControllerTest {
     }
 
     @IsTest
+    static void testADecisionNotTiedToThePersonLeavesOnlyItsProgramUnknown() {
+        String manual = ownDecision(
+            'identity_person_id',
+            'manual_reward_8f3a',
+            'manual-offer',
+            'declined'
+        );
+        String byEvent = ownDecision(
+            'step_event_id',
+            'e1',
+            'event-offer',
+            'declined'
+        );
+        String decisions =
+            manual.substring(0, manual.length() - 1) +
+            ',' +
+            byEvent.substring(1);
+        ExtolePersonCard.OffersData result = offersFor(
+            offersMock(
+                '[]',
+                decisions,
+                '[' +
+                    ownStep(
+                        'opportunity_closedwon',
+                        'manual-offer',
+                        '2026-11-18T14:51:18.701-08:00'
+                    ) +
+                    ',' +
+                    ownStep(
+                        'opportunity_closedwon',
+                        'event-offer',
+                        '2026-11-18T14:51:18.701-08:00'
+                    ) +
+                    ',' +
+                    ownStep(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-18T14:51:18.701-08:00'
+                    ) +
+                    ']'
+            )
+        );
+
+        Map<String, String> statusByProgram = new Map<String, String>();
+        for (ExtolePersonCard.OwnProgram op : result.programs) {
+            statusByProgram.put(op.program, op.status);
+        }
+        System.assertEquals(3, statusByProgram.size());
+        System.assertEquals(null, statusByProgram.get('manual-offer'));
+        System.assertEquals(null, statusByProgram.get('event-offer'));
+        System.assertEquals('pending', statusByProgram.get('own-offer'));
+    }
+
+    @IsTest
+    static void testAnOfferWhoseJourneyIsSpelledInLowerCaseStillShowsItsSteps() {
+        // The creative names the journey "participant"; Extole matches
+        // journey names ignoring case.
+        ExtolePersonCard.OffersData result = offersFor(
+            offersMock(
+                '[]',
+                '[]',
+                '[' +
+                    ownStep(
+                        'opportunity_closedwon',
+                        'own-offer',
+                        '2026-11-18T14:51:18.701-08:00'
+                    ) +
+                    ']',
+                '[{"program_label":"own-offer","campaign_id":"c_own","state":"LIVE"}]',
+                '[{"name":"opportunity_closedwon","journey_names":["participant"]},' +
+                '{"name":"second_step","journey_names":["participant"]}]'
+            )
+        );
+
+        System.assertEquals(2, result.programs[0].steps.size());
+        System.assertEquals(false, result.offersTruncated);
+    }
+
+    @IsTest
+    static void testAFailureReadingTheOffersIsFlagged() {
+        // A rewards body that is not a list fails inside the read.
+        ExtolePersonCard.OffersData result = offersFor(
+            new ExtoleConfigurableMock()
+                .addPattern('/v5/persons/p_own/rewards', 200, '{}')
+                .addPattern(
+                    '/v5/persons?identity_key_value=',
+                    200,
+                    '[{"id":"p_own"}]'
+                )
+                .withDefault(200, '[]')
+        );
+
+        System.assertEquals(false, result.hasAnyData);
+        System.assertEquals(true, result.offersTruncated);
+    }
+
+    @IsTest
     static void testNoOffersWhenTheReferralsCannotBeRead() {
         // Can't tell an offer from a referral, so nothing is shown.
         ExtolePersonCard.OffersData result = offersFor(
@@ -1638,5 +1747,6 @@ private class ExtolePersonCardControllerTest {
         );
 
         System.assertEquals(false, result.hasAnyData);
+        System.assertEquals(true, result.offersTruncated);
     }
 }
