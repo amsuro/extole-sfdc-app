@@ -41,6 +41,9 @@
                         </template>
                     </div>
                 </template>
+                <template lwc:if={offersTruncated}>
+                    <div class="truncated-note">{truncatedText}</div>
+                </template>
             </div>
         </template>
 

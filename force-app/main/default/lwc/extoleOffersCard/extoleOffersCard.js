@@ -71,7 +71,21 @@ export default class ExtoleOffersCard extends LightningElement {
     }
 
     get shouldRender() {
-        return !this.isLoading && this.data && this.data.hasAnyData;
+        return (
+            !this.isLoading &&
+            !!this.data &&
+            (this.data.hasAnyData || this.offersTruncated)
+        );
+    }
+
+    get offersTruncated() {
+        return !!(this.data && this.data.offersTruncated);
+    }
+
+    get truncatedText() {
+        return this.data && this.data.hasAnyData
+            ? 'Some offers may be missing. Try again later.'
+            : "Couldn't read this person's offers. Try again later.";
     }
 
     get offers() {

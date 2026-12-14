@@ -32,6 +32,13 @@
     font-size: 13px;
 }
 
+.truncated-note {
+    padding: 10px 18px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
 .offer {
     display: flex;
     flex-direction: column;

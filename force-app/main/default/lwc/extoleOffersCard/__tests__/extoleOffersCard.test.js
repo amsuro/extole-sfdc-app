@@ -92,6 +92,35 @@ describe('extoleOffersCard', () => {
         expect(el.shadowRoot.querySelector('.error-banner')).toBeNull();
     });
 
+    it('says the offers could not be read when there is nothing to show', async () => {
+        getOffersData.mockResolvedValue({
+            hasAnyData: false,
+            offersTruncated: true,
+            programs: []
+        });
+        const el = mount('Contact');
+        getRecord.emit({ fields: { Email: { value: 'own@example.com' } } });
+        await settle();
+
+        expect(el.shadowRoot.querySelector('.offers-card')).not.toBeNull();
+        expect(el.shadowRoot.querySelectorAll('.offer').length).toBe(0);
+        expect(el.shadowRoot.querySelector('.truncated-note').textContent).toBe(
+            "Couldn't read this person's offers. Try again later."
+        );
+    });
+
+    it('says some offers may be missing when only part could be read', async () => {
+        getOffersData.mockResolvedValue({ ...offers, offersTruncated: true });
+        const el = mount('Lead');
+        getRecord.emit({ fields: { Email: { value: 'own@example.com' } } });
+        await settle();
+
+        expect(el.shadowRoot.querySelectorAll('.offer').length).toBe(2);
+        expect(el.shadowRoot.querySelector('.truncated-note').textContent).toBe(
+            'Some offers may be missing. Try again later.'
+        );
+    });
+
     it('reads the email of a Person Account', async () => {
         getOffersData.mockResolvedValue(offers);
         const el = mount('Account');
