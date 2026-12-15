@@ -1432,13 +1432,9 @@ public with sharing class ExtolePersonCardController {
     // is a reward_evaluated step (state "declined") or a manual decline or
     // approval; the newest one for a friend wins. With ownPersonId set, it
     // adds the programs the person was declined in instead, from decisions
-    // keyed by that person. A decision that is not keyed by a person id
-    // (rewardBehavior EVERY_ACTION keys it by a step event) or by a manually
-    // requested reward (manual_reward_<random>) can't be tied to anyone. For
-    // a person's own programs it adds that decision's program to
-    // unattributedPrograms, so only that program's status is unknown. It
-    // returns false when such a decision can't be tied to a program either,
-    // or in the friends case, which has no programs to leave out.
+    // keyed by that person. Returns false when a decision is not keyed by a
+    // person id (rewardBehavior EVERY_ACTION keys it by a step event), since
+    // it can't be tied to anyone.
     private static Boolean addDeclinedEvaluations(
         List<Object> steps,
         Set<String> declinedKeys,

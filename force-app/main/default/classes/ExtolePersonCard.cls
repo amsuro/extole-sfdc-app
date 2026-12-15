@@ -121,8 +121,6 @@ public with sharing class ExtolePersonCard {
         public List<OwnProgram> programs = new List<OwnProgram>();
         @AuraEnabled
         public Boolean hasAnyData = false;
-        // True when the referrals or the offers could not be read, so an
-        // empty list does not mean the person has no offers.
         @AuraEnabled
         public Boolean offersTruncated = false;
     }

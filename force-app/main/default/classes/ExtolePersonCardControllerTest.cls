@@ -1680,8 +1680,6 @@ private class ExtolePersonCardControllerTest {
 
     @IsTest
     static void testAnOfferWhoseJourneyIsSpelledInLowerCaseStillShowsItsSteps() {
-        // The creative names the journey "participant"; Extole matches
-        // journey names ignoring case.
         ExtolePersonCard.OffersData result = offersFor(
             offersMock(
                 '[]',
@@ -1705,7 +1703,6 @@ private class ExtolePersonCardControllerTest {
 
     @IsTest
     static void testAFailureReadingTheOffersIsFlagged() {
-        // A rewards body that is not a list fails inside the read.
         ExtolePersonCard.OffersData result = offersFor(
             new ExtoleConfigurableMock()
                 .addPattern('/v5/persons/p_own/rewards', 200, '{}')
